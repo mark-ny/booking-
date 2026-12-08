@@ -94,6 +94,7 @@ export async function workspace(user: string, venue?: string, bid?: string) {
               : null,
             nonce: undefined,
           })),
+          payheroAttempts: process.env.NEON_AUTH_BASE_URL ? (await c.query("select id,state,amount,provider_ref,receipt,created_at from payhero_attempts where venue_id=$1 and booking_id=$2 order by created_at desc",[v,bid])).rows : [],
           payments: (
             await c.query(
               "select id,ref,reported,verified,flag,status,checked_at,checked_by from payments where venue_id=$1 and booking_id=$2 order by created_at desc",

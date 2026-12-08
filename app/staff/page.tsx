@@ -357,6 +357,13 @@ export default async function Staff({
                   name="Payment verification"
                   open={w.detail.payments.length > 0}
                 >
+                  {w.detail.payheroAttempts.length > 0 && <section className="paper">
+                    <h3>PayHero payment attempts</h3>
+                    {w.detail.payheroAttempts.map(p => <article className="row" key={p.id}>
+                      <div><strong>{kes(p.amount)} · {p.state}</strong><p>{stamp(p.created_at)} · {p.provider_ref || "Provider reference unavailable"}</p><small>{p.receipt || p.id}</small></div>
+                    </article>)}
+                    <p>Review unresolved transactions in the PayHero ledger before accepting another payment. Provider success does not replace amount verification.</p>
+                  </section>}
                   {!w.detail.payments.length && <p>No payment reports.</p>}
                   {w.detail.quotes[0]?.link &&
                     ["confirmed", "quoted"].includes(b.state) && (

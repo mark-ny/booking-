@@ -18,7 +18,7 @@ async function api(path:string, c: NonNullable<ReturnType<typeof config>>, body?
     body:body?JSON.stringify(body):undefined, signal:AbortSignal.timeout(12000)
   });
 }
-export function paymentEnabled(){return !!config()}
+export async function paymentEnabled(hash:string){const c=config();return !!c && (await pool().query("select venue.payhero_available($1,$2) ok",[hash,c.venue])).rows[0].ok===true}
 export async function latestPayment(hash:string) {
   const c=config(); if(!c) return null;
   return (await pool().query("select venue.payhero_latest($1,$2) data",[hash,c.venue])).rows[0].data;

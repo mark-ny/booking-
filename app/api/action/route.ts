@@ -109,7 +109,8 @@ export async function POST(req: Request) {
             "This link is unavailable. Ask the venue for the current quote.",
             404,
           );
-        return reply({ quote: {...q,payhero:paymentEnabled() ? await latestPayment(hash) : null,payheroEnabled:paymentEnabled() && q.state!=="expired" && q.state!=="completed" && !String(q.venue).toLowerCase().includes("demo")} });
+        const enabled = await paymentEnabled(hash);
+        return reply({ quote: {...q,payhero:enabled ? await latestPayment(hash) : null,payheroEnabled:enabled && q.state!=="expired" && q.state!=="completed"} });
       }
       await limit("report/" + hash, 12, 3600);
       const result = (

@@ -88,3 +88,7 @@ end $function$;
 
 revoke all on function venue.payhero_start(text,uuid),venue.payhero_record(uuid,text,text,text),venue.payhero_lookup(uuid,text,uuid),venue.payhero_latest(text,uuid),venue.payhero_callback_lookup(uuid,uuid),venue.payhero_result(uuid,text,text,text) from public;
 grant execute on function venue.payhero_start(text,uuid),venue.payhero_record(uuid,text,text,text),venue.payhero_lookup(uuid,text,uuid),venue.payhero_latest(text,uuid),venue.payhero_callback_lookup(uuid,uuid),venue.payhero_result(uuid,text,text,text) to venue_runtime;
+
+create function venue.payhero_available(h text, allowed uuid) returns boolean language sql stable security definer set search_path=pg_catalog,venue as $$ select exists(select from quotes q join venues v on v.id=q.venue_id where q.token_hash=h and q.status='current' and q.venue_id=allowed and v.published and v.name not ilike '%demo%') $$;
+revoke all on function venue.payhero_available(text,uuid) from public;
+grant execute on function venue.payhero_available(text,uuid) to venue_runtime;
