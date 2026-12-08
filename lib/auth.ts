@@ -37,12 +37,23 @@ async function neonActor() {
       ? data.user.id as string : null;
 }
 async function neonCode(email: string) {
-  const res = await neon("/email-otp/send-verification-otp", { email, type: "sign-in" });
-  if (!res.ok && res.status >= 500) throw new Problem("Email service unavailable.", 503);
-  return "If this is an invited account, check your email for a sign-in code.";
+  let res: Response;
+  try {
+    res = await neon("/email-otp/send-verification-otp", { email: email.trim().toLowerCase(), type: "sign-in" });
+  } catch {
+    console.warn("Neon OTP request could not reach authentication service");
+    throw new Problem("Could not reach the email sign-in service. Please retry.", 503);
+  }
+  // Log status only: never log addresses, codes, or authentication payloads.
+  console.info("Neon OTP request status", res.status);
+  if (res.status === 429)
+    throw new Problem("Too many code requests. Try again later.", 429);
+  if (!res.ok)
+    throw new Problem("The email sign-in service could not accept the request. Please retry or contact support.", 503);
+  return "Code request accepted. If this is an invited account, check your inbox and spam folder.";
 }
 async function neonSignIn(email: string, otp: string) {
-  const res = await neon("/sign-in/email-otp", { email, otp });
+  const res = await neon("/sign-in/email-otp", { email: email.trim().toLowerCase(), otp });
   if (!res.ok) throw new Problem("Code invalid or expired. Request a new code.", 401);
   const session = res.headers.getSetCookie().map(value => value.split(";")[0])
     .find(validSessionCookie);
