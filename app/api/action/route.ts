@@ -1,6 +1,6 @@
 import { z, ZodError } from "zod";
 import { NextResponse } from "next/server";
-import { actor, requestCode, signIn, signOut, requestVerification, verifyEmail } from "../../../lib/auth";
+import { actor, requestCode, signIn, signOut, requestVerification, verifyEmail, passwordSignIn, requestPasswordCode, resetPassword, changePassword } from "../../../lib/auth";
 import { pool, tx, digest, limit } from "../../../lib/db";
 import { staffAction } from "../../../lib/workflow";
 import { enquiry, token, slug, ref, money, Problem } from "../../../lib/input";
@@ -47,6 +47,7 @@ export async function POST(req: Request) {
       throw new Problem("Request origin rejected.", 403);
     const d = await read(req);
     const a = z.string().max(32).parse(d.action);
+    const password = z.string().min(14).max(128);
     const trusted = process.env.TRUSTED_IP_HEADER;
     const ip = trusted ? req.headers.get(trusted) || "shared" : "shared";
     if (["enquire", "view", "report", "requestCode", "signIn", "requestVerification", "verifyEmail"].includes(a))
@@ -55,6 +56,19 @@ export async function POST(req: Request) {
         a === "view" ? 180 : a === "enquire" ? 15 : 30,
         600,
       );
+    if (["passwordSignIn", "requestPasswordCode", "resetPassword"].includes(a)) {
+      if (!process.env.NEON_AUTH_BASE_URL) throw new Problem("Password sign-in is unavailable.", 503);
+      const email = z.email().max(240).parse(d.email).toLowerCase();
+      await limit("password/global/" + a, 30, 600);
+      await limit("password/account/" + a + "/" + email, a === "requestPasswordCode" ? 4 : 5, 600);
+      if (a === "passwordSignIn")
+        return reply({ message: await passwordSignIn(email, z.string().min(1).max(128).parse(d.password)) });
+      if (a === "requestPasswordCode")
+        return reply({ message: await requestPasswordCode(email) });
+      const next = password.parse(d.password);
+      if (next !== d.confirmPassword) throw new Problem("Passwords do not match.");
+      return reply({ message: await resetPassword(email, z.string().regex(/^\d{6,10}$/).parse(d.code), next) });
+    }
     if (a === "enquire") {
       const s = slug.parse(d.slug);
       const x = enquiry.parse(d);
@@ -110,7 +124,7 @@ export async function POST(req: Request) {
     if (a === "requestVerification" || a === "verifyEmail") {
       const email = z.email().max(240).parse(d.email).toLowerCase();
       await limit("auth/" + a + "/" + email, a === "requestVerification" ? 4 : 8, 600);
-      return reply({ message: a === "requestVerification" ? await requestVerification(email) : await verifyEmail(email, z.string().regex(/^\\d{6,10}$/).parse(d.code)) });
+      return reply({ message: a === "requestVerification" ? await requestVerification(email) : await verifyEmail(email, z.string().regex(/^\d{6,10}$/).parse(d.code)) });
     }
     if (a === "requestCode" || a === "signIn") {
       const email = z.email().max(240).parse(d.email);
@@ -135,6 +149,13 @@ export async function POST(req: Request) {
     if (a === "signOut") return reply({ message: await signOut() });
     const u = await actor();
     if (!u) throw new Problem("Sign in to access staff tools.", 401);
+    if (a === "changePassword") {
+      await limit("password/change/" + u, 5, 600);
+      const next = password.parse(d.newPassword);
+      const old = z.string().min(1).max(128).parse(d.currentPassword);
+      if (next !== d.confirmPassword || next === old) throw new Problem("Choose a different password and confirm it correctly.");
+      return reply({ message: await changePassword(old, next) });
+    }
     return reply({ message: await tx(u, (c) => staffAction(c, u, a, d)) });
   } catch (e) {
     if (e instanceof Problem) return reply({ error: e.message }, e.status);

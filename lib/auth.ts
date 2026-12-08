@@ -64,9 +64,8 @@ export async function verifyEmail(email: string, otp: string) {
   // Verification alone does not grant a local staff session.
   return "Email verified. Request a fresh sign-in code above to enter the staff desk.";
 }
-async function neonSignIn(email: string, otp: string) {
-  const res = await neon("/sign-in/email-otp", { email: email.trim().toLowerCase(), otp });
-  if (!res.ok) throw new Problem("Code invalid or expired. Request a new code.", 401);
+async function acceptNeonSession(res: Response) {
+  if (!res.ok) throw new Problem("Sign-in failed. Check your credentials and email verification.", 401);
   const session = res.headers.getSetCookie().map(value => value.split(";")[0])
     .find(validSessionCookie);
   if (!session) throw new Problem("Staff session could not be created.", 503);
@@ -78,6 +77,39 @@ async function neonSignIn(email: string, otp: string) {
     httpOnly: true, secure: true, sameSite: "strict", path: "/", maxAge: 3600,
   });
   return "Signed in.";
+}
+
+async function neonSignIn(email: string, otp: string) {
+  return acceptNeonSession(await neon("/sign-in/email-otp", { email: email.trim().toLowerCase(), otp }));
+}
+export async function passwordSignIn(email: string, password: string) {
+  return acceptNeonSession(await neon("/sign-in/email", { email: email.trim().toLowerCase(), password, rememberMe: false }));
+}
+export async function requestPasswordCode(email: string) {
+  const res = await neon("/email-otp/send-verification-otp", { email: email.trim().toLowerCase(), type: "forget-password" });
+  if (res.status === 429) throw new Problem("Too many requests. Try again later.", 429);
+  if (!res.ok) throw new Problem("Password reset service unavailable. Try again later.", 503);
+  return "If the account is eligible, a password reset code will be sent to its email.";
+}
+export async function resetPassword(email: string, otp: string, password: string) {
+  const res = await neon("/email-otp/reset-password", { email: email.trim().toLowerCase(), otp, password });
+  if (!res.ok) throw new Problem("Password reset failed. Check the code or request a new one.", 400);
+  (await cookies()).delete(neonCookie);
+  return "Password saved. Sign in with the new password after verifying your email.";
+}
+export async function changePassword(currentPassword: string, newPassword: string) {
+  const session = (await cookies()).get(neonCookie)?.value;
+  if (!session || !validSessionCookie(session) || !(await neonActor())) throw new Problem("Sign in first.", 401);
+  const res = await neon("/change-password", { currentPassword, newPassword, revokeOtherSessions: true }, session);
+  if (!res.ok) throw new Problem("Password change failed. Check the current password.", 400);
+  const rotated = res.headers.getSetCookie().map(v => v.split(";")[0]).find(validSessionCookie);
+  const jar = await cookies();
+  if (rotated) jar.set(neonCookie, rotated, {httpOnly:true,secure:true,sameSite:"strict",path:"/",maxAge:3600});
+  else {
+    jar.delete(neonCookie);
+    await neon("/sign-out", {}, session).catch(() => null);
+  }
+  return "Password changed. Other sessions have been revoked.";
 }
 
 async function auth(path: string, body?: object, access?: string) {

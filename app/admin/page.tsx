@@ -51,6 +51,7 @@ export default async function AdminPage() {
           <p className="kicker"><i /> Management</p>
           <a href="#overview">Overview</a>
           <a href="#venues">My venues</a>
+          {process.env.NEON_AUTH_BASE_URL && <a href="#security">Settings · Security</a>}
           {overview.platform && <a href="#setup">Platform setup</a>}
           <Link href="/staff#calendar">Calendar</Link>
           <Link href="/staff#requests">Bookings</Link>
@@ -74,6 +75,16 @@ export default async function AdminPage() {
               <div className="adminActions"><Link className="button" href={"/staff?venue="+v.id+"#operations"}>Manage venue</Link><Link href={"/staff?venue="+v.id+"#requests"}>Bookings</Link>{v.published && <Link href={"/v/"+v.slug}>View site ↗</Link>}</div>
             </article>)}</div>
           </section>
+          {process.env.NEON_AUTH_BASE_URL && <section id="security" className="paper">
+            <h2>Settings · Security</h2>
+            <p>Change your password. Use at least 14 characters. Other devices will be signed out.</p>
+            <Form action="changePassword" label="Change password" reset>
+              <Field name="currentPassword" label="Current password" type="password" autoComplete="current-password" maxLength={128} />
+              <Field name="newPassword" label="New password" type="password" autoComplete="new-password" maxLength={128} />
+              <Field name="confirmPassword" label="Confirm new password" type="password" autoComplete="new-password" maxLength={128} />
+            </Form>
+            <p>If you have never set a password, use the reset code option on the staff sign-in page.</p>
+          </section>}
           {overview.platform && <section id="setup" className="paper"><h2>Platform setup</h2><p>Create a private venue for an approved owner. The owner must add verified venue and payment information before publishing.</p><Form action="provision" label="Create venue" reset><Field name="slug" label="Venue URL slug" /><Field name="name" label="Venue name" /><Field name="owner" label="Approved owner’s authentication user ID" /></Form></section>}
         </div>
       </main>

@@ -36,6 +36,26 @@ function SignIn() {
       </p>
       <h1>Staff sign-in</h1>
       <p>Use your invited email address.</p>
+      {process.env.NEON_AUTH_BASE_URL && <>
+        <Form action="passwordSignIn" label="Sign in with password" reset>
+          <Field name="email" label="Email address" type="email" autoComplete="username" />
+          <Field name="password" label="Password" type="password" autoComplete="current-password" maxLength={128} />
+        </Form>
+        <details>
+          <summary>Set or reset your password</summary>
+          <p>Use an email reset code to choose a password of at least 14 characters. Email verification is still required.</p>
+          <Form action="requestPasswordCode" label="Email password reset code" refresh={false}>
+            <Field name="email" label="Invited email" type="email" />
+          </Form>
+          <Form action="resetPassword" label="Save new password" reset refresh={false}>
+            <Field name="email" label="Email address" type="email" />
+            <Field name="code" label="Reset code" autoComplete="one-time-code" maxLength={10} />
+            <Field name="password" label="New password" type="password" autoComplete="new-password" maxLength={128} />
+            <Field name="confirmPassword" label="Confirm new password" type="password" autoComplete="new-password" maxLength={128} />
+          </Form>
+        </details>
+        <hr /><h2>Email code sign-in</h2>
+      </>}
       <Form action="requestCode" label="Email a sign-in code" refresh={false}>
         <Field name="email" label="Invited email" type="email" />
       </Form>
