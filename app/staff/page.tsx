@@ -157,6 +157,8 @@ export default async function Staff({
               <a href="#calendar">Calendar</a>
               <a href="#requests">Enquiries &amp; bookings</a>
               <a href="#operations">Staff tools</a>
+              {process.env.NEON_AUTH_BASE_URL && <a href="#notifications">Notifications</a>}
+              {v.role==="owner" && process.env.NEON_AUTH_BASE_URL && <Link href={"/admin/finance?venue="+v.id}>Finance</Link>}
               <a href={"/v/" + v.slug}>Venue website ↗</a>
             </nav>
             <section id="calendar">
@@ -167,8 +169,10 @@ export default async function Staff({
                 entries={(w.calendar || []).map((s) => ({
                   id: s.id,
                   label: s.label,
-                  start_at: s.start_at,
-                  end_at: s.end_at,
+                  start_at: new Date(s.start_at).toISOString(),
+                  end_at: new Date(s.end_at).toISOString(),
+                  space: s.space,
+                  expiry: s.expiry ? new Date(s.expiry).toISOString() : null,
                   kind: s.kind,
                   booking_id: s.booking_id,
                 }))}
@@ -199,6 +203,9 @@ export default async function Staff({
                 </article>
               ))}
             </section>
+            {process.env.NEON_AUTH_BASE_URL && <section id="notifications"><h2>Notification centre</h2><p>Booking events are automatically queued. Send customer updates manually and mark them as sent. Automated external delivery is not configured.</p>
+            {!w.notifications?.length && <p className="empty">No pending notifications.</p>}
+            {w.notifications?.map(n=><article className="paper" key={n.id}><strong>{n.kind} · {n.guest}</strong><p>{n.event} · {stamp(n.start_at)}</p><a href={path(n.booking_id)}>Open booking and contact customer</a><Form action="notificationComplete" values={{...scope,notice:n.id,status:"sent"}} label="Mark sent"/><Form action="notificationComplete" values={{...scope,notice:n.id,status:"dismissed"}} label="Dismiss"/></article>)}</section>}
             <section id="requests">
               <h2>Enquiries &amp; bookings</h2>
               {!w.bookings?.length && (
@@ -247,6 +254,7 @@ export default async function Staff({
                   {stamp(b.start_at)} – {stamp(b.end_at)}
                 </p>
                 <p>{b.notes}</p>
+                <Link href={"/staff/document?venue="+v.id+"&booking="+b.id}>Print booking documents</Link>
                 <span className="status">{b.stage}</span>{" "}
                 <span>Net receipts {kes(Number(b.net))}</span>
                 {["enquiry received", "quoted"].includes(b.state) && (
@@ -606,6 +614,7 @@ export default async function Staff({
                       </Form>
                     </Panel>
                   ))}
+                  {process.env.NEON_AUTH_BASE_URL && <><h3>Venue branding</h3><Form action="branding" values={scope} label="Save branding"><label>Colour theme<select name="theme" defaultValue={v.brand_theme||"forest"}>{["forest","ocean","charcoal","plum"].map(x=><option key={x}>{x}</option>)}</select></label><Field name="tagline" label="Venue tagline" value={v.tagline||""} required={false} maxLength={160}/></Form></>}
                   <h3>Website &amp; payment instructions</h3>
                   <Form
                     action="settings"

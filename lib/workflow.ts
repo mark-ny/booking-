@@ -53,8 +53,26 @@ export async function staffAction(
   await member(
     c,
     v,
-    ["settings", "space", "package", "team", "removeMember"].includes(action),
+    ["settings", "space", "package", "team", "removeMember", "branding", "expense"].includes(action),
   );
+  if (action === "branding") {
+    const x=z.object({theme:z.enum(["forest","ocean","charcoal","plum"]),tagline:z.string().trim().max(160)}).parse(d);
+    await c.query("update venues set brand_theme=$2,tagline=$3 where id=$1",[v,x.theme,x.tagline]);
+    await audit(c,v,null,"Venue branding updated"); return "Branding saved.";
+  }
+  if (action === "expense") {
+    const x=z.object({amount:money,category:z.enum(["Operations","Staff","Supplies","Marketing","Utilities","Other"]),description:line(200),date:z.string().regex(/^\d{4}-\d{2}-\d{2}$/),requestKey:id}).parse(d);
+    if(x.date>new Date(Date.now()+10800000).toISOString().slice(0,10)) throw new Problem("Expense date cannot be in the future.");
+    const result=await c.query("insert into expenses(venue_id,amount,category,description,spent_on,created_by,request_key) values($1,$2,$3,$4,$5,$6,$7) on conflict(venue_id,request_key) do nothing",[v,x.amount,x.category,x.description,x.date,user,x.requestKey]);
+    if(result.rowCount) await audit(c,v,null,"Expense recorded",x.category);
+    return "Expense saved.";
+  }
+  if (action === "notificationComplete") {
+    const x=z.object({notice:id,status:z.enum(["sent","dismissed"])}).parse(d);
+    if(!(await c.query("select notification_complete($1,$2,$3) ok",[v,x.notice,x.status])).rows[0].ok) throw new Problem("Notification unavailable.");
+    await audit(c,v,null,"Notification marked "+x.status);
+    return "Notification updated.";
+  }
   if (action === "settings") {
     const x = z
       .object({

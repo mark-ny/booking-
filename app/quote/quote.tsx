@@ -153,7 +153,8 @@ export default function GuestQuote() {
           </Form>
         </section>
       )}
-      <button className="quiet" onClick={load}>
+      <button className="quiet printHide" onClick={()=>window.print()}>Print quote / save PDF</button>
+      <button className="quiet printHide" onClick={load}>
         Refresh quote status
       </button>
     </>

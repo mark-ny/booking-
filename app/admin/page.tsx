@@ -54,6 +54,7 @@ export default async function AdminPage() {
           {process.env.NEON_AUTH_BASE_URL && <a href="#security">Settings · Security</a>}
           {overview.platform && <a href="#setup">Platform setup</a>}
           <Link href="/staff#calendar">Calendar</Link>
+          <Link href="/staff#notifications">Notifications</Link>
           <Link href="/staff#requests">Bookings</Link>
           <Link href="/staff#operations">Staff tools</Link>
         </aside>
@@ -72,7 +73,7 @@ export default async function AdminPage() {
               <h3>{v.name}</h3><p>{v.location || "Location not set"}</p>
               <p>{v.spaces} spaces · {v.packages} packages</p>
               {v.slug === "reeds-house" && v.name.includes("Demo") && <p className="demoNotice">Demonstration only. Do not enter real customer information or transfer money.</p>}
-              <div className="adminActions"><Link className="button" href={"/staff?venue="+v.id+"#operations"}>Manage venue</Link><Link href={"/staff?venue="+v.id+"#requests"}>Bookings</Link>{v.published && <Link href={"/v/"+v.slug}>View site ↗</Link>}</div>
+              <div className="adminActions"><Link className="button" href={"/staff?venue="+v.id+"#operations"}>Manage venue</Link><Link href={"/staff?venue="+v.id+"#requests"}>Bookings</Link>{process.env.NEON_AUTH_BASE_URL && <Link href={"/admin/finance?venue="+v.id}>Finance</Link>}{v.published && <Link href={"/v/"+v.slug}>View site ↗</Link>}</div>
             </article>)}</div>
           </section>
           {process.env.NEON_AUTH_BASE_URL && <section id="security" className="paper">

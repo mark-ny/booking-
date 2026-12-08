@@ -13,6 +13,8 @@ export type Store = {
   description: string;
   contact: string;
   photos: string[];
+  brand_theme?: string;
+  tagline?: string;
   spaces: Space[];
   packages: Package[];
 };
@@ -79,6 +81,7 @@ export async function workspace(user: string, venue?: string, bid?: string) {
     const [spaces, packages, bookings, calendar, team] = await Promise.all(
       queries.map(([sql, args]) => c.query(sql, [...args]).then((r) => r.rows)),
     );
+    const notifications = process.env.NEON_AUTH_BASE_URL ? (await c.query("select n.id,n.kind,n.status,n.created_at,b.id booking_id,b.guest,b.event,b.start_at from notification_outbox n join bookings b on b.id=n.booking_id where n.venue_id=$1 and n.status='queued' order by n.created_at desc limit 100",[v])).rows : [];
     const selected = bookings.find((x) => x.id === bid);
     const detail = selected
       ? {
@@ -120,6 +123,7 @@ export async function workspace(user: string, venue?: string, bid?: string) {
       team,
       selected,
       detail,
+      notifications,
     };
   });
 }

@@ -18,7 +18,7 @@ export default async function VenuePage({
     .map((x) => x[0])
     .join("");
   return (
-    <>
+    <div className={"venueTheme theme-"+(v.brand_theme||"forest")}>
       <header className="mast">
         <a className="brand" href="#main">
           <i className="monogram">{initials}</i>
@@ -41,6 +41,7 @@ export default async function VenuePage({
               {v.location}
             </p>
             <h1>{v.name}</h1>
+            {v.tagline && <p className="venueTagline">{v.tagline}</p>}
             <p className="intro">{v.description}</p>
             <a className="button" href="#enquiry">
               Request a quote <span>↗</span>
@@ -139,6 +140,6 @@ export default async function VenuePage({
           Booking by Mak’sWebsites · <a href="/staff">Staff sign-in</a>
         </span>
       </footer>
-    </>
+    </div>
   );
 }
