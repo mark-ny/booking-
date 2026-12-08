@@ -1,0 +1,82 @@
+import Link from "next/link";
+import { redirect } from "next/navigation";
+import { actor } from "../../lib/auth";
+import { tx } from "../../lib/db";
+import { kes } from "../../lib/format";
+import { Form } from "../forms";
+import { Field } from "../fields";
+
+export const dynamic = "force-dynamic";
+export const metadata = { title: "Admin console · Mak’sWebsites", robots: { index: false, follow: false } };
+
+export default async function AdminPage() {
+  const user = await actor();
+  if (!user) redirect("/staff");
+  const overview = await tx(user, async c => {
+    const platform = (await c.query("select is_admin() as allowed")).rows[0].allowed as boolean;
+    const venues = (await c.query(`
+      select v.id, v.name, v.slug, v.published, v.location,
+        (select count(*)::int from spaces s where s.venue_id=v.id) as spaces,
+        (select count(*)::int from packages p where p.venue_id=v.id) as packages,
+        (select count(*)::int from bookings b where b.venue_id=v.id and b.state='enquiry received') as enquiries,
+        (select count(*)::int from bookings b where b.venue_id=v.id and b.state='quoted') as quoted,
+        (select count(*)::int from bookings b where b.venue_id=v.id and b.state='confirmed') as confirmed,
+        (select count(*)::int from payments p where p.venue_id=v.id and p.status='reported') as pending,
+        (select coalesce(sum(a.net),0) from accounts a where a.venue_id=v.id) as net
+      from venues v where member_role(v.id)='owner' order by v.name
+    `)).rows;
+    return { platform, venues };
+  });
+  if (!overview.platform && !overview.venues.length) return (
+    <main className="narrow" id="main"><h1>Access restricted</h1><p>Administration is available only to approved owners and platform administrators.</p><Link className="button" href="/staff">Return to staff desk</Link></main>
+  );
+  const sum = (key: string) => overview.venues.reduce((n, v) => n + Number(v[key] || 0), 0);
+  const metrics = [
+    ["Managed venues", overview.venues.length],
+    ["New enquiries", sum("enquiries")],
+    ["Open quotes", sum("quoted")],
+    ["Confirmed bookings", sum("confirmed")],
+    ["Payment reviews", sum("pending")],
+    ["Net verified receipts", kes(sum("net"))],
+  ];
+  return (
+    <>
+      <header className="mast adminMast">
+        <Link href="/admin" className="brand">Mak’sWebsites <small>Administration</small></Link>
+        <nav><Link href="/staff">Staff desk</Link><Link href="/">Website</Link></nav>
+        <Form action="signOut" label="Sign out" />
+      </header>
+      <main id="main" className="adminShell">
+        <aside className="adminSidebar" aria-label="Administration navigation">
+          <p className="kicker"><i /> Management</p>
+          <a href="#overview">Overview</a>
+          <a href="#venues">My venues</a>
+          {overview.platform && <a href="#setup">Platform setup</a>}
+          <Link href="/staff#calendar">Calendar</Link>
+          <Link href="/staff#requests">Bookings</Link>
+          <Link href="/staff#operations">Staff tools</Link>
+        </aside>
+        <div className="adminContent">
+          <section id="overview">
+            <p className="kicker"><i /> Operations console</p>
+            <h1>Administration</h1>
+            <p>Manage your venues, track booking activity and review verified receipts. Figures reflect only venues you own.</p>
+            <div className="metricGrid">{metrics.map(([label,value]) => <article className="metricCard" key={label}><small>{label}</small><strong>{value}</strong></article>)}</div>
+          </section>
+          <section id="venues">
+            <h2>Your venues</h2>
+            {!overview.venues.length && <p className="empty">No owner-managed venues have been assigned.</p>}
+            <div className="venueGrid">{overview.venues.map(v => <article className="adminVenue" key={v.id}>
+              <span className="status">{v.published ? "Published" : "Private setup"}</span>
+              <h3>{v.name}</h3><p>{v.location || "Location not set"}</p>
+              <p>{v.spaces} spaces · {v.packages} packages</p>
+              {v.slug === "reeds-house" && v.name.includes("Demo") && <p className="demoNotice">Demonstration only. Do not enter real customer information or transfer money.</p>}
+              <div className="adminActions"><Link className="button" href={"/staff?venue="+v.id+"#operations"}>Manage venue</Link><Link href={"/staff?venue="+v.id+"#requests"}>Bookings</Link>{v.published && <Link href={"/v/"+v.slug}>View site ↗</Link>}</div>
+            </article>)}</div>
+          </section>
+          {overview.platform && <section id="setup" className="paper"><h2>Platform setup</h2><p>Create a private venue for an approved owner. The owner must add verified venue and payment information before publishing.</p><Form action="provision" label="Create venue" reset><Field name="slug" label="Venue URL slug" /><Field name="name" label="Venue name" /><Field name="owner" label="Approved owner’s authentication user ID" /></Form></section>}
+        </div>
+      </main>
+    </>
+  );
+}

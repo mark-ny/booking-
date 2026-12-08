@@ -1,4 +1,5 @@
 import { Month } from "./calendar";
+import Link from "next/link";
 import { actor } from "../../lib/auth";
 import { workspace } from "../../lib/read";
 import { stamp, kes } from "../../lib/format";
@@ -98,6 +99,7 @@ export default async function Staff({
         <a href="/staff" className="brand">
           Mak’sWebsites <small>Staff desk</small>
         </a>
+        {(w.admin || v?.role === "owner") && <Link className="button" href="/admin">Administration</Link>}
         <Form action="signOut" label="Sign out" />
       </header>
       <main className="desk" id="main">

@@ -555,3 +555,40 @@ hr {
 .row:target {
   background: #e5eadb;
 }
+
+/* Restrained motion and accessible administration workspace */
+@keyframes riseIn { from {opacity:0;transform:translateY(12px)} to {opacity:1;transform:translateY(0)} }
+@keyframes photoIn { from {opacity:.3;transform:scale(1.035)} to {opacity:1;transform:scale(1)} }
+.heroCopy > *, .narrow, .desk, .adminContent { animation:riseIn .48s cubic-bezier(.2,.8,.2,1) both; }
+.heroCopy > :nth-child(2) { animation-delay:70ms; }
+.heroCopy > :nth-child(3) { animation-delay:140ms; }
+.heroCopy > :nth-child(4) { animation-delay:210ms; }
+.heroPhoto {overflow:hidden}
+.heroPhoto img {animation:photoIn .65s ease-out both;}
+button,.button,.navbtn,.adminSidebar a,.metricCard,.adminVenue,.offers article,input,select,textarea {transition:background-color .2s ease,border-color .2s ease,box-shadow .2s ease,transform .2s ease,color .2s ease;}
+@media (hover:hover) { .button:hover,.navbtn:hover,button:not(:disabled):hover {transform:translateY(-2px)} .metricCard:hover,.adminVenue:hover {transform:translateY(-2px);box-shadow:0 12px 24px #203c3310;} }
+button:active,.button:active,.navbtn:active {transform:translateY(0)}
+input:focus,select:focus,textarea:focus {border-color:var(--ink);box-shadow:0 0 0 3px #203c3312}
+.feedback:not(:empty),details[open] > .panelBody {animation:riseIn .22s ease both}
+.adminShell {display:grid;grid-template-columns:minmax(170px,220px) minmax(0,1fr);gap:clamp(24px,4vw,64px);width:min(100% - 36px,1400px);margin:36px auto 64px;}
+.adminSidebar {align-self:start;position:sticky;top:20px;display:grid;gap:8px;padding:20px;background:#eeeee4;border:1px solid var(--line);border-radius:12px;}
+.adminSidebar a {text-decoration:none;padding:10px 12px;border-radius:6px;font-size:14px}
+.adminSidebar a:hover,.adminSidebar a:focus-visible {background:#dce6d5}
+.adminContent {min-width:0}
+.adminContent section {margin-bottom:36px;scroll-margin-top:20px}
+.adminContent h1 {font-size:clamp(40px,5vw,66px)}
+.adminContent h2 {font-size:clamp(28px,3vw,42px)}
+.metricGrid,.venueGrid {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-top:22px}
+.metricCard,.adminVenue {min-width:0;background:#fffdf8;border:1px solid var(--line);border-radius:12px;padding:clamp(16px,2vw,25px);}
+.metricCard small {display:block;color:var(--muted);margin-bottom:10px;}
+.metricCard strong {font-size:clamp(21px,2.5vw,36px);font-weight:600;overflow-wrap:anywhere;}
+.venueGrid {grid-template-columns:repeat(2,minmax(0,1fr));}
+.adminVenue h3 {margin-top:14px}
+.adminActions {display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-top:18px}
+.demoNotice {background:#f7ebd3;color:#644019;padding:12px 16px;border-radius:6px;border:1px solid #e3c58c;font-size:14px;}
+.publicDemo {margin:16px clamp(18px,6vw,100px) 0;}
+.adminMast form {display:flex;align-items:center}
+.adminMast form .feedback {max-width:180px;}
+@media(max-width:900px){.adminShell{grid-template-columns:1fr}.adminSidebar{position:static;display:flex;flex-wrap:wrap;padding:12px}.adminSidebar .kicker{width:100%;margin:0}.metricGrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:600px){.venueGrid{grid-template-columns:1fr}.adminMast{flex-wrap:wrap}.adminMast nav a:not(.navbtn){display:inline}.adminMast .brand{font-size:20px}.adminMast nav{gap:10px}.metricCard{padding:14px}.hero h1{overflow-wrap:anywhere}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}

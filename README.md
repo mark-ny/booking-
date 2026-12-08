@@ -5,6 +5,7 @@ A single-venue storefront and an invite-only staff desk for independent event ve
 | Route | Purpose |
 | --- | --- |
 | `/v/reeds-house` | Venue details, packages and a guest enquiry form |
+| `/admin` | Owner and platform administrator overview, scoped to assigned venues |
 | `/staff` | Email-code sign-in, calendar, booking files, payment verification and owner setup |
 | `/quote#<private-token>` | Guest’s current offer, date-hold status, payment reporting and confirmation |
 | `/` | Redirects to the venue configured in `DEFAULT_VENUE_SLUG` |

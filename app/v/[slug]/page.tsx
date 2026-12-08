@@ -33,6 +33,7 @@ export default async function VenuePage({
         </nav>
       </header>
       <main id="main">
+        {v.slug === "reeds-house" && v.name.includes("Demo") && <p className="demoNotice publicDemo">Demo venue · For testing only. Do not submit real personal information or transfer money.</p>}
         <section className="hero">
           <div className="heroCopy">
             <p className="kicker">
