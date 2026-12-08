@@ -1,0 +1,1 @@
+export default function Loading(){return <main className="desk" aria-busy="true" id="main"><p role="status">Loading dashboard…</p><div className="metricGrid">{Array.from({length:6},(_,i)=><div key={i} className="skeletonBlock"/>)}</div><div className="skeletonBlock" style={{marginTop:24,minHeight:240}}/></main>}
