@@ -1,0 +1,170 @@
+import { z, ZodError } from "zod";
+import { NextResponse } from "next/server";
+import { actor, requestCode, signIn, signOut } from "../../../lib/auth";
+import { pool, tx, digest, limit } from "../../../lib/db";
+import { staffAction } from "../../../lib/workflow";
+import { enquiry, token, slug, ref, money, Problem } from "../../../lib/input";
+export const dynamic = "force-dynamic";
+const reply = (body: object, status = 200) =>
+  NextResponse.json(body, {
+    status,
+    headers: {
+      "Cache-Control": "private, no-store",
+      "X-Robots-Tag": "noindex, nofollow",
+      "Referrer-Policy": "no-referrer",
+    },
+  });
+async function read(req: Request) {
+  const reader = req.body?.getReader();
+  if (!reader) throw new Problem("Form data missing.");
+  const parts: Uint8Array[] = [];
+  let size = 0;
+  while (true) {
+    const chunk = await reader.read();
+    if (chunk.done) break;
+    size += chunk.value.byteLength;
+    if (size > 16384) {
+      await reader.cancel();
+      throw new Problem("Form is too large.", 413);
+    }
+    parts.push(chunk.value);
+  }
+  try {
+    return z
+      .record(z.string(), z.unknown())
+      .parse(JSON.parse(Buffer.concat(parts).toString()));
+  } catch {
+    throw new Problem("Invalid form data.");
+  }
+}
+export async function POST(req: Request) {
+  try {
+    if (
+      !process.env.APP_ORIGIN ||
+      req.headers.get("origin") !== process.env.APP_ORIGIN ||
+      !req.headers.get("content-type")?.startsWith("application/json")
+    )
+      throw new Problem("Request origin rejected.", 403);
+    const d = await read(req);
+    const a = z.string().max(32).parse(d.action);
+    const trusted = process.env.TRUSTED_IP_HEADER;
+    const ip = trusted ? req.headers.get(trusted) || "shared" : "shared";
+    if (["enquire", "view", "report", "requestCode", "signIn"].includes(a))
+      await limit(
+        "public/" + a + "/" + ip,
+        a === "view" ? 180 : a === "enquire" ? 15 : 30,
+        600,
+      );
+    if (a === "enquire") {
+      const s = slug.parse(d.slug);
+      const x = enquiry.parse(d);
+      await limit("enquiry/" + s + "/" + x.contact.toLowerCase(), 5, 3600);
+      await pool().query(
+        "select venue.web_enquiry($1,$2,$3,$4,$5,$6,$7,$8,$9)",
+        [
+          s,
+          x.space,
+          x.guest,
+          x.contact,
+          x.event,
+          x.guests,
+          x.start,
+          x.end,
+          x.notes,
+        ],
+      );
+      return reply({
+        message:
+          "Enquiry received. The venue team will contact you with a quote. Your date is still open.",
+      });
+    }
+    if (a === "view" || a === "report") {
+      const hash = digest(token.parse(d.token));
+      if (a === "view") {
+        const q = (await pool().query("select venue.guest_view($1) q", [hash]))
+          .rows[0].q;
+        if (!q)
+          throw new Problem(
+            "This link is unavailable. Ask the venue for the current quote.",
+            404,
+          );
+        return reply({ quote: q });
+      }
+      await limit("report/" + hash, 12, 3600);
+      const result = (
+        await pool().query("select venue.report_payment($1,$2,$3) s", [
+          hash,
+          ref.parse(d.reference),
+          money.parse(d.amount),
+        ])
+      ).rows[0].s;
+      if (result === "duplicate")
+        throw new Problem(
+          "Reference already reported. Contact the venue for review.",
+          409,
+        );
+      if (result !== "reported")
+        throw new Problem("This quote cannot accept a payment report.", 410);
+      return reply({ message: "Payment reported for staff verification." });
+    }
+    if (a === "requestCode" || a === "signIn") {
+      const email = z.email().max(240).parse(d.email);
+      await limit(
+        "auth/" + a + "/" + email.toLowerCase(),
+        a === "requestCode" ? 4 : 8,
+        600,
+      );
+      return reply({
+        message:
+          a === "requestCode"
+            ? await requestCode(email)
+            : await signIn(
+                email,
+                z
+                  .string()
+                  .regex(/^\d{6,10}$/)
+                  .parse(d.code),
+              ),
+      });
+    }
+    if (a === "signOut") return reply({ message: await signOut() });
+    const u = await actor();
+    if (!u) throw new Problem("Sign in to access staff tools.", 401);
+    return reply({ message: await tx(u, (c) => staffAction(c, u, a, d)) });
+  } catch (e) {
+    if (e instanceof Problem) return reply({ error: e.message }, e.status);
+    if (e instanceof ZodError) {
+      const i = e.issues[0];
+      return reply(
+        { error: (i.path.length ? i.path.join(".") + " — " : "") + i.message },
+        422,
+      );
+    }
+    const code = (e as { code?: string }).code;
+    if (code === "23P01")
+      return reply(
+        { error: "That space and time are already held, blocked or booked." },
+        409,
+      );
+    if (code === "23505")
+      return reply({ error: "This record already exists." }, 409);
+    if (
+      ["23503", "P0002", "23514", "22000", "22007", "P0001"].includes(
+        code || "",
+      )
+    )
+      return reply(
+        {
+          error: "Check the selected venue, staff account, date and capacity.",
+        },
+        422,
+      );
+    return reply(
+      {
+        error:
+          "The service could not complete this request. Refresh before retrying.",
+      },
+      503,
+    );
+  }
+}

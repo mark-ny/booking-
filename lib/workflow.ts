@@ -1,0 +1,445 @@
+import { randomUUID } from "node:crypto";
+import { z } from "zod";
+import type { PoolClient } from "pg";
+import { audit, member, keyed, digest } from "./db";
+import {
+  id,
+  line,
+  enquiry,
+  localTime,
+  optionalText,
+  money,
+  ref,
+  Problem,
+  photo,
+  slug,
+} from "./input";
+type Data = Record<string, unknown>;
+async function booking(c: PoolClient, v: string, b: string) {
+  const r = await c.query(
+    "select * from bookings where venue_id=$1 and id=$2 for update",
+    [v, b],
+  );
+  if (!r.rowCount) throw new Problem("Booking unavailable.", 404);
+  return r.rows[0];
+}
+async function current(c: PoolClient, b: string) {
+  const r = await c.query(
+    "select *,expiry>clock_timestamp() as live from quotes where booking_id=$1 and status='current'",
+    [b],
+  );
+  if (!r.rowCount) throw new Problem("Issue a current quote first.");
+  return r.rows[0];
+}
+async function net(c: PoolClient, b: string) {
+  return Number(
+    (await c.query("select net from accounts where id=$1", [b])).rows[0].net,
+  );
+}
+export async function staffAction(
+  c: PoolClient,
+  user: string,
+  action: string,
+  d: Data,
+) {
+  if (action === "provision") {
+    const x = z.object({ slug, name: line(), owner: id }).parse(d);
+    if (!(await c.query("select is_admin() ok")).rows[0].ok)
+      throw new Problem("Platform administrator access required.", 403);
+    await c.query("select provision($1,$2,$3)", [x.slug, x.name, x.owner]);
+    return "Venue created. Its owner can now configure it.";
+  }
+  const v = id.parse(d.venue);
+  await member(
+    c,
+    v,
+    ["settings", "space", "package", "team", "removeMember"].includes(action),
+  );
+  if (action === "settings") {
+    const x = z
+      .object({
+        name: line(),
+        location: line(),
+        description: line(1000),
+        contact: line(),
+        photos: z
+          .string()
+          .max(3000)
+          .transform((s) =>
+            s
+              .split(/\r?\n/)
+              .map((v) => v.trim())
+              .filter(Boolean),
+          )
+          .pipe(z.array(photo).min(1).max(6)),
+        instructions: line(1000),
+        published: z.enum(["yes", "no"]),
+      })
+      .parse(d);
+    if (
+      x.published === "yes" &&
+      !(
+        await c.query(
+          "select exists(select from spaces where venue_id=$1) and exists(select from packages where venue_id=$1) ok",
+          [v],
+        )
+      ).rows[0].ok
+    )
+      throw new Problem("Add a space and a package before publishing.");
+    await c.query(
+      "update venues set name=$2,location=$3,description=$4,contact=$5,photos=$6,instructions=$7,published=$8 where id=$1",
+      [
+        v,
+        x.name,
+        x.location,
+        x.description,
+        x.contact,
+        x.photos,
+        x.instructions,
+        x.published === "yes",
+      ],
+    );
+    await audit(c, v, null, "Venue settings and approved instructions updated");
+    return "Venue settings saved.";
+  }
+  if (action === "space" || action === "package") {
+    const name = line().parse(d.name);
+    const item = d.item ? id.parse(d.item) : null;
+    let result;
+    if (action === "space") {
+      const capacity = z.coerce
+        .number()
+        .int()
+        .positive()
+        .max(100000)
+        .parse(d.capacity);
+      result = item
+        ? await c.query(
+            "update spaces set name=$2,capacity=$3 where venue_id=$1 and id=$4",
+            [v, name, capacity, item],
+          )
+        : await c.query(
+            "insert into spaces(venue_id,name,capacity) values($1,$2,$3)",
+            [v, name, capacity],
+          );
+    } else {
+      const details = [
+        v,
+        name,
+        line(500).parse(d.description),
+        money.parse(d.price),
+      ];
+      result = item
+        ? await c.query(
+            "update packages set name=$2,description=$3,price=$4 where venue_id=$1 and id=$5",
+            [...details, item],
+          )
+        : await c.query(
+            "insert into packages(venue_id,name,description,price) values($1,$2,$3,$4)",
+            details,
+          );
+    }
+    if (!result.rowCount) throw new Problem("Item unavailable.", 404);
+    await audit(c, v, null, action + " settings saved", name);
+    return "Saved to venue.";
+  }
+  if (action === "team" || action === "removeMember") {
+    await c.query("select id from venues where id=$1 for update", [v]);
+    await member(c, v, true);
+    const uid = id.parse(d.user);
+    if (uid === user)
+      throw new Problem("Another owner must change your access.");
+    if (action === "team")
+      await c.query(
+        "insert into members values($1,$2,$3) on conflict(venue_id,user_id) do update set role=excluded.role",
+        [v, uid, z.enum(["owner", "staff"]).parse(d.role)],
+      );
+    else
+      await c.query("delete from members where venue_id=$1 and user_id=$2", [
+        v,
+        uid,
+      ]);
+    await audit(c, v, null, "Team access updated", uid);
+    return "Team access updated.";
+  }
+  if (action === "offline") {
+    const x = enquiry.parse(d);
+    const source = z.enum(["phone", "walk-in", "WhatsApp"]).parse(d.source);
+    const r = await c.query(
+      "insert into bookings(venue_id,space_id,guest,contact,event,guests,start_at,end_at,notes,source) select $1,id,$3,$4,$5,$6,$7,$8,$9,$10 from spaces where venue_id=$1 and id=$2 and capacity>=$6 returning id",
+      [
+        v,
+        x.space,
+        x.guest,
+        x.contact,
+        x.event,
+        x.guests,
+        x.start,
+        x.end,
+        x.notes,
+        source,
+      ],
+    );
+    if (!r.rowCount) throw new Problem("Check the space and its capacity.");
+    await audit(c, v, r.rows[0].id, "Staff enquiry received", source);
+    return "Enquiry received.";
+  }
+  if (action === "block") {
+    const x = z
+      .object({ space: id, start: localTime, end: localTime, label: line() })
+      .parse(d);
+    if (x.end <= x.start || +new Date(x.end) <= Date.now())
+      throw new Problem("Choose a valid future calendar interval.");
+    await c.query(
+      "insert into slots(venue_id,space_id,kind,label,period,validity) values($1,$2,'block',$3,tstzrange($4,$5,'[)'),tstzrange(clock_timestamp(),null,'[)'))",
+      [v, x.space, x.label, x.start, x.end],
+    );
+    await audit(c, v, null, "Manual block created", x.label);
+    return "Calendar blocked.";
+  }
+  if (action === "unblock") {
+    const r = await c.query(
+      "delete from slots where venue_id=$1 and id=$2 and kind='block' returning label",
+      [v, id.parse(d.slot)],
+    );
+    if (!r.rowCount) throw new Problem("Block unavailable.");
+    await audit(c, v, null, "Manual block removed", r.rows[0].label);
+    return "Block removed.";
+  }
+  const b = id.parse(d.booking);
+  const rec = await booking(c, v, b);
+  if (action === "issue") {
+    const x = z
+      .object({
+        package: id,
+        extras: optionalText,
+        deposit: money,
+        terms: line(1800),
+        expiry: localTime,
+        hold: z.enum(["yes", "no"]),
+      })
+      .parse(d);
+    if (!["quoted", "enquiry received"].includes(rec.state))
+      throw new Problem("This booking cannot be quoted.");
+    const changed = Boolean(d.newStart || d.newEnd);
+    const start = changed
+      ? new Date(localTime.parse(d.newStart))
+      : rec.start_at;
+    const end = changed ? new Date(localTime.parse(d.newEnd)) : rec.end_at;
+    if (changed && (end <= start || x.hold !== "yes" || d.agreed !== "yes"))
+      throw new Problem(
+        "An agreed date change needs a valid interval and a new hold.",
+      );
+    if (+new Date(x.expiry) <= Date.now() || +new Date(x.expiry) > +start)
+      throw new Problem(
+        "Expiry must be in the future and no later than the event start.",
+      );
+    const extras = x.extras
+      ? x.extras.split("\n").map((row) => {
+          const i = row.lastIndexOf("|");
+          if (i < 1)
+            throw new Problem("Enter each extra as name | KES amount.");
+          return {
+            name: line(100).parse(row.slice(0, i)),
+            price: money.parse(row.slice(i + 1).trim()),
+          };
+        })
+      : [];
+    const p = (
+      await c.query(
+        "select name,description,price from packages where id=$1 and venue_id=$2",
+        [x.package, v],
+      )
+    ).rows[0];
+    if (!p) throw new Problem("Package unavailable.");
+    const total = extras.reduce((sum, e) => sum + e.price, Number(p.price));
+    if (x.deposit > total || total > 2000000000)
+      throw new Problem("Check quote total and required deposit.");
+    const details = (
+      await c.query(
+        "select spaces.name,venues.name as venue_name,venues.instructions from spaces join venues on venues.id=spaces.venue_id where spaces.id=$1",
+        [rec.space_id],
+      )
+    ).rows[0];
+    if (!details.instructions)
+      throw new Problem("An owner must approve payment instructions first.");
+    const snapshot = {
+      venue: details.venue_name,
+      event: rec.event,
+      guests: rec.guests,
+      package: p,
+      extras,
+      terms: x.terms,
+      space: details.name,
+      instructions: details.instructions,
+      start,
+      end,
+    };
+    await c.query(
+      "update quotes set status='superseded' where booking_id=$1 and status='current'",
+      [b],
+    );
+    await c.query("delete from slots where booking_id=$1", [b]);
+    const nonce = randomUUID();
+    const hash = digest(keyed("quote", nonce));
+    const q = await c.query(
+      "insert into quotes(venue_id,booking_id,version,snapshot,total,deposit,expiry,token_hash,nonce) select $1,$2,coalesce(max(version),0)+1,$3,$4,$5,$6,$7,$8 from quotes where booking_id=$2 returning version",
+      [v, b, JSON.stringify(snapshot), total, x.deposit, x.expiry, hash, nonce],
+    );
+    if (
+      d.expectedVersion !== undefined &&
+      Number(d.expectedVersion) !== q.rows[0].version - 1
+    )
+      throw new Problem(
+        "Another team member revised this quote. Refresh before issuing a new version.",
+        409,
+      );
+    if (x.hold === "yes")
+      await c.query(
+        "insert into slots(venue_id,space_id,booking_id,kind,label,period,validity) values($1,$2,$3,'hold',$4,tstzrange($5,$6,'[)'),tstzrange(clock_timestamp(),$7,'[)'))",
+        [v, rec.space_id, b, rec.event, start, end, x.expiry],
+      );
+    await c.query(
+      "update bookings set state='quoted',start_at=$2,end_at=$3 where id=$1",
+      [b, start, end],
+    );
+    await audit(
+      c,
+      v,
+      b,
+      "Quote v" + q.rows[0].version + " issued",
+      x.hold === "yes" ? "Hold until " + x.expiry : "No date hold",
+    );
+    return "Quote ready to share.";
+  }
+  if (action === "rotate") {
+    const q = await current(c, b);
+    const n = randomUUID();
+    await c.query("update quotes set nonce=$2,token_hash=$3 where id=$1", [
+      q.id,
+      n,
+      digest(keyed("quote", n)),
+    ]);
+    await audit(c, v, b, "Private link replaced");
+    return "Previous link revoked.";
+  }
+  if (action === "verify" || action === "reject") {
+    const p = (
+      await c.query(
+        "select * from payments where id=$1 and booking_id=$2 and status='reported' for update",
+        [id.parse(d.payment), b],
+      )
+    ).rows[0];
+    if (!p) throw new Problem("Report already reviewed or unavailable.");
+    if (action === "reject") {
+      const reason = line(400).parse(d.reason);
+      await c.query(
+        "update payments set status='rejected',checked_by=$2,checked_at=now(),flag=$3 where id=$1",
+        [p.id, user, reason],
+      );
+      await audit(c, v, b, "Payment report rejected", reason);
+      return "Report rejected.";
+    }
+    const actual = money.parse(d.amount);
+    const reference = ref.parse(d.reference);
+    if (
+      reference !== p.ref ||
+      (actual !== p.reported && d.acceptMismatch !== "yes")
+    ) {
+      await c.query(
+        "update payments set flag=concat_ws(', ',nullif(flag,''),'mismatch') where id=$1",
+        [p.id],
+      );
+      await audit(c, v, b, "Payment mismatch flagged");
+      return "Mismatch flagged. Check the venue ledger again before verifying.";
+    }
+    await c.query(
+      "update payments set status='verified',verified=$2,checked_by=$3,checked_at=now(),flag=concat_ws(', ',nullif(flag,''),$4::text) where id=$1",
+      [p.id, actual, user, actual !== p.reported ? "amount corrected" : null],
+    );
+    await audit(c, v, b, "Payment verified", "KES " + actual / 100);
+    return "Payment verified. Review the date before confirming.";
+  }
+  if (action === "confirm") {
+    const q = await current(c, b);
+    if (
+      rec.state !== "quoted" ||
+      +rec.start_at <= Date.now() ||
+      (await net(c, b)) < q.deposit
+    )
+      throw new Problem(
+        "An upcoming quoted event and a verified deposit are required.",
+      );
+    const held = (
+      await c.query(
+        "select id from slots where booking_id=$1 and kind='hold' and validity @> clock_timestamp()",
+        [b],
+      )
+    ).rowCount;
+    if ((!held || !q.live) && d.rebook !== "yes")
+      throw new Problem(
+        "No active hold. Agree a rebooking with the guest and recheck availability.",
+      );
+    await c.query("delete from slots where booking_id=$1", [b]);
+    await c.query(
+      "insert into slots(venue_id,space_id,booking_id,kind,label,period,validity) values($1,$2,$3,'confirmed',$4,tstzrange($5,$6,'[)'),tstzrange(clock_timestamp(),null,'[)'))",
+      [v, rec.space_id, b, rec.event, rec.start_at, rec.end_at],
+    );
+    await c.query("update bookings set state='confirmed' where id=$1", [b]);
+    await audit(
+      c,
+      v,
+      b,
+      "Booking confirmed",
+      held
+        ? "Verified deposit and hold"
+        : "Agreed rebooking, availability checked",
+    );
+    return "Booking confirmed.";
+  }
+  if (action === "cancel") {
+    if (["completed", "cancelled"].includes(rec.state))
+      throw new Problem("Booking is already closed.");
+    const reason = line(400).parse(d.reason);
+    await c.query("delete from slots where booking_id=$1", [b]);
+    await c.query(
+      "update quotes set status='cancelled' where booking_id=$1 and status='current'",
+      [b],
+    );
+    await c.query("update bookings set state='cancelled' where id=$1", [b]);
+    await audit(c, v, b, "Booking cancelled", reason);
+    return "Booking cancelled and link revoked.";
+  }
+  if (action === "complete") {
+    if (rec.state !== "confirmed" || +rec.end_at > Date.now())
+      throw new Problem(
+        "Only a confirmed event that has ended can be completed.",
+      );
+    await c.query("update bookings set state='completed' where id=$1", [b]);
+    await audit(c, v, b, "Event completed");
+    return "Event completed.";
+  }
+  if (action === "refund") {
+    const amount = money.parse(d.amount);
+    const reason = line(400).parse(d.reason);
+    const requestKey = id.parse(d.requestKey);
+    if (
+      (
+        await c.query(
+          "select id from refunds where booking_id=$1 and request_key=$2",
+          [b, requestKey],
+        )
+      ).rowCount
+    )
+      return "External refund already recorded.";
+    if (amount > (await net(c, b)))
+      throw new Problem("Refund exceeds net verified receipts.");
+    await c.query(
+      "insert into refunds(venue_id,booking_id,amount,reason,actor,request_key) values($1,$2,$3,$4,$5,$6)",
+      [v, b, amount, reason, user, requestKey],
+    );
+    await audit(c, v, b, "External refund logged", reason);
+    return "External refund recorded.";
+  }
+  throw new Problem("Unknown action.");
+}
