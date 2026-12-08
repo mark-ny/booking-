@@ -37,6 +37,7 @@ export type Offer = {
   payheroEnabled?: boolean;
   payhero?: {id:string;state:string}|null;
   instructions: string | null;
+  receipts?:{reference:string;amount:number;verified_at:string}[];
 };
 export async function storefront(slug: string): Promise<Store | null> {
   return (await pool().query("select venue.storefront($1) data", [slug]))

@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { storefront } from "../../../lib/read";
 import { kes } from "../../../lib/format";
 import { Form } from "../../forms";
+import BookingAssistant from "../../booking-assistant";
 import { EnquiryFields } from "../../fields";
 export const dynamic = "force-dynamic";
 export default async function VenuePage({
@@ -111,6 +112,7 @@ export default async function VenuePage({
             ))}
           </section>
         )}
+        <BookingAssistant slug={v.slug}/>
         <section className="inquire" id="enquiry">
           <div>
             <p className="kicker">
@@ -137,7 +139,7 @@ export default async function VenuePage({
       <footer>
         <span>{v.name}</span>
         <span>
-          Booking by Mak’sWebsites · <a href="/staff">Staff sign-in</a>
+          Booking by Mak’sWebsites · <a href="/customer">My bookings</a> · <a href="/staff">Staff sign-in</a>
         </span>
       </footer>
     </div>

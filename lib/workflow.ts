@@ -53,8 +53,31 @@ export async function staffAction(
   await member(
     c,
     v,
-    ["settings", "space", "package", "team", "removeMember", "branding", "expense"].includes(action),
+    ["settings", "space", "package", "team", "removeMember", "branding", "expense", "priceRule", "priceToggle"].includes(action),
   );
+  if (action === "priceRule") {
+    const x=z.object({label:line(100),kind:z.enum(["weekend","season","promo"]),percent:z.coerce.number().int().min(-50).max(100).refine(n=>n!==0),starts:z.string().optional(),ends:z.string().optional(),code:z.string().optional()}).parse(d);
+    const code=x.kind==="promo"?z.string().regex(/^[A-Z0-9_-]{3,24}$/).parse((x.code||"").trim().toUpperCase()):null;
+    if(x.kind==="promo"&&x.percent>=0)throw new Problem("Promo codes must give a discount.");
+    const date=z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+    const starts=x.kind==="season"?date.parse(x.starts):null,ends=x.kind==="season"?date.parse(x.ends):null;
+    if(starts&&ends&&starts>ends)throw new Problem("Season end must follow start.");
+    await c.query("insert into pricing_rules(venue_id,label,kind,percent,starts_on,ends_on,code) values($1,$2,$3,$4,$5,$6,$7)",[v,x.label,x.kind,x.percent,starts,ends,code]);
+    await audit(c,v,null,"Pricing rule created",x.label);return "Pricing rule saved.";
+  }
+  if(action==="priceToggle"){
+    const x=z.object({rule:id,active:z.enum(["yes","no"])}).parse(d);
+    const result=await c.query("update pricing_rules set active=$3 where venue_id=$1 and id=$2",[v,x.rule,x.active==="yes"]);
+    if(!result.rowCount)throw new Problem("Rule unavailable.");
+    await audit(c,v,null,"Pricing rule status updated");return "Pricing rule updated.";
+  }
+  if(action==="crmFollowup"){
+    const x=z.object({booking:id,priority:z.enum(["low","normal","high"]),next:z.string().optional(),note:z.string().trim().max(1000)}).parse(d);
+    await booking(c,v,x.booking);
+    const next=x.next?z.string().regex(/^\d{4}-\d{2}-\d{2}$/).parse(x.next):null;
+    await c.query("insert into crm_followups(booking_id,venue_id,priority,next_contact,note) values($1,$2,$3,$4,$5) on conflict(booking_id) do update set priority=excluded.priority,next_contact=excluded.next_contact,note=excluded.note,updated_at=now()",[x.booking,v,x.priority,next,x.note]);
+    await audit(c,v,x.booking,"CRM follow-up updated");return "Follow-up saved.";
+  }
   if (action === "branding") {
     const x=z.object({theme:z.enum(["forest","ocean","charcoal","plum"]),tagline:z.string().trim().max(160)}).parse(d);
     await c.query("update venues set brand_theme=$2,tagline=$3 where id=$1",[v,x.theme,x.tagline]);
@@ -270,6 +293,20 @@ export async function staffAction(
       )
     ).rows[0];
     if (!p) throw new Problem("Package unavailable.");
+    const base=Number(p.price);
+    let adjustment=0;const applied:{label:string;percent:number}[]=[];
+    if(process.env.NEON_AUTH_BASE_URL){
+      const code=z.string().trim().max(24).optional().parse(d.promo)?.toUpperCase()||"";
+      const local=new Date(+start+10800000).toISOString().slice(0,10);
+      const day=new Date(local+"T12:00:00Z").getUTCDay();
+      const rules=(await c.query("select label,kind,percent,code from pricing_rules where venue_id=$1 and active and ((kind='weekend' and $2) or (kind='season' and $3::date between starts_on and ends_on) or (kind='promo' and code=$4)) order by created_at,id",[v,day===0||day===6,local,code])).rows;
+      if(code&&!rules.some(x=>x.kind==="promo"))throw new Problem("Invalid promotional code.");
+      const seasonal=rules.filter(x=>x.kind==="season");
+      if(seasonal.length>1)throw new Problem("Overlapping seasonal rules. Ask the owner to resolve them.");
+      for(const rule of rules){adjustment+=Number(rule.percent);applied.push({label:rule.label,percent:rule.percent});}
+      if(adjustment < -50 || adjustment > 100)throw new Problem("Combined pricing adjustment exceeds permitted limits.");
+      p.price=Math.round(base*(100+adjustment)/100);
+    }
     const total = extras.reduce((sum, e) => sum + e.price, Number(p.price));
     if (x.deposit > total || total > 2000000000)
       throw new Problem("Check quote total and required deposit.");
@@ -286,6 +323,7 @@ export async function staffAction(
       event: rec.event,
       guests: rec.guests,
       package: p,
+      pricing: {base,adjustment,applied},
       extras,
       terms: x.terms,
       space: details.name,
@@ -328,7 +366,7 @@ export async function staffAction(
       "Quote v" + q.rows[0].version + " issued",
       x.hold === "yes" ? "Hold until " + x.expiry : "No date hold",
     );
-    return "Quote ready to share.";
+    return "Quote ready to share. Total KES "+(total/100).toFixed(2)+(adjustment?" (pricing adjustment "+adjustment+"%).":".");
   }
   if (action === "rotate") {
     const q = await current(c, b);

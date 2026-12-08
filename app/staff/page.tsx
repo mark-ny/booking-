@@ -156,6 +156,8 @@ export default async function Staff({
                 ))}
               <a href="#calendar">Calendar</a>
               <a href="#requests">Enquiries &amp; bookings</a>
+              {process.env.NEON_AUTH_BASE_URL && <Link href={"/staff/crm?venue="+v.id}>CRM</Link>}
+              {process.env.NEON_AUTH_BASE_URL && v.role==="owner" && <Link href={"/admin/pricing?venue="+v.id}>Pricing</Link>}
               <a href="#operations">Staff tools</a>
               {process.env.NEON_AUTH_BASE_URL && <a href="#notifications">Notifications</a>}
               {v.role==="owner" && process.env.NEON_AUTH_BASE_URL && <Link href={"/admin/finance?venue="+v.id}>Finance</Link>}
@@ -280,6 +282,7 @@ export default async function Staff({
                           ))}
                         </select>
                       </label>
+                      {process.env.NEON_AUTH_BASE_URL && <Field name="promo" label="Optional promotional code" required={false} maxLength={24}/>}
                       <details>
                         <summary>Change to another agreed time</summary>
                         <div className="pair">
@@ -347,6 +350,7 @@ export default async function Staff({
                         </p>
                       ),
                     )}
+                    {q.snapshot.pricing?.applied?.length>0 && <p>Pricing: {q.snapshot.pricing.applied.map((r:{label:string;percent:number})=>r.label+" ("+r.percent+"%)").join(" · ")}</p>}
                     <p>{q.snapshot.terms}</p>
                     <p>Instructions at issue · {q.snapshot.instructions}</p>
                     {q.link && (

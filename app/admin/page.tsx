@@ -65,6 +65,7 @@ export default async function AdminPage() {
             <p>Manage your venues, track booking activity and review verified receipts. Figures reflect only venues you own.</p>
             <div className="metricGrid">{metrics.map(([label,value]) => <article className="metricCard" key={label}><small>{label}</small><strong>{value}</strong></article>)}</div>
           </section>
+          <section className="paper"><h2>Booking pipeline</h2><div className="pipelineChart">{[["Enquiries",sum("enquiries")],["Quoted",sum("quoted")],["Confirmed",sum("confirmed")]].map(([label,n])=><div key={label}><span>{label}</span><progress value={Number(n)} max={Math.max(1,sum("enquiries"),sum("quoted"),sum("confirmed"))}/><strong>{n}</strong></div>)}</div></section>
           <section id="venues">
             <h2>Your venues</h2>
             {!overview.venues.length && <p className="empty">No owner-managed venues have been assigned.</p>}
@@ -73,7 +74,7 @@ export default async function AdminPage() {
               <h3>{v.name}</h3><p>{v.location || "Location not set"}</p>
               <p>{v.spaces} spaces · {v.packages} packages</p>
               {v.slug === "reeds-house" && v.name.includes("Demo") && <p className="demoNotice">Demonstration only. Do not enter real customer information or transfer money.</p>}
-              <div className="adminActions"><Link className="button" href={"/staff?venue="+v.id+"#operations"}>Manage venue</Link><Link href={"/staff?venue="+v.id+"#requests"}>Bookings</Link>{process.env.NEON_AUTH_BASE_URL && <Link href={"/admin/finance?venue="+v.id}>Finance</Link>}{v.published && <Link href={"/v/"+v.slug}>View site ↗</Link>}</div>
+              <div className="adminActions"><Link className="button" href={"/staff?venue="+v.id+"#operations"}>Manage venue</Link><Link href={"/staff?venue="+v.id+"#requests"}>Bookings</Link>{process.env.NEON_AUTH_BASE_URL && <><Link href={"/staff/crm?venue="+v.id}>CRM</Link><Link href={"/admin/pricing?venue="+v.id}>Pricing</Link></>}{process.env.NEON_AUTH_BASE_URL && <Link href={"/admin/finance?venue="+v.id}>Finance</Link>}{v.published && <Link href={"/v/"+v.slug}>View site ↗</Link>}</div>
             </article>)}</div>
           </section>
           {process.env.NEON_AUTH_BASE_URL && <section id="security" className="paper">

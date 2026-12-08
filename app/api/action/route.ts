@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { actor, requestCode, signIn, signOut, requestVerification, verifyEmail, passwordSignIn, requestPasswordCode, resetPassword, changePassword } from "../../../lib/auth";
 import { pool, tx, digest, limit } from "../../../lib/db";
 import { paymentEnabled, latestPayment, startPayment, checkPayment } from "../../../lib/payhero";
+import { bookingAnswer } from "../../../lib/assistant";
 import { staffAction } from "../../../lib/workflow";
 import { enquiry, token, slug, ref, money, Problem } from "../../../lib/input";
 export const dynamic = "force-dynamic";
@@ -70,6 +71,11 @@ export async function POST(req: Request) {
       if (next !== d.confirmPassword) throw new Problem("Passwords do not match.");
       return reply({ message: await resetPassword(email, z.string().regex(/^\d{6,10}$/).parse(d.code), next) });
     }
+    if(a==="bookingAssistant"){
+      const venue=slug.parse(d.slug);const topic=z.enum(["capacity","packages","booking","payment","location"]).parse(d.topic);
+      await limit("assistant/"+ip,30,600);await limit("assistant/global",100,3600);
+      return reply(await bookingAnswer(venue,topic));
+    }
     if (a === "enquire") {
       const s = slug.parse(d.slug);
       const x = enquiry.parse(d);
@@ -110,7 +116,7 @@ export async function POST(req: Request) {
             404,
           );
         const enabled = await paymentEnabled(hash);
-        return reply({ quote: {...q,payhero:enabled ? await latestPayment(hash) : null,payheroEnabled:enabled && q.state!=="expired" && q.state!=="completed"} });
+        return reply({ quote: {...q,payhero:enabled ? await latestPayment(hash) : null,payheroEnabled:enabled && q.state!=="expired" && q.state!=="completed",receipts:process.env.NEON_AUTH_BASE_URL?(await pool().query("select venue.guest_receipts($1) data",[hash])).rows[0].data:[]} });
       }
       await limit("report/" + hash, 12, 3600);
       const result = (

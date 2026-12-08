@@ -102,6 +102,8 @@ export default function GuestQuote() {
         <h3>Cancellation terms</h3>
         <p>{q.terms}</p>
       </section>
+      {!!q.receipts?.length && <section className="paper"><h2>Verified payment history</h2>{q.receipts.map(p=><p key={p.reference}>{p.reference} · {kes(p.amount)} · {p.verified_at?stamp(p.verified_at):"Verified"}</p>)}</section>}
+      <p><a href="/customer">View all my bookings with a verified account</a></p>
       {q.instructions && (
         <section className="paper">
           <h2>Venue payment instructions</h2>
