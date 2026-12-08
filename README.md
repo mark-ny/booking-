@@ -9,6 +9,10 @@ A single-venue storefront and an invite-only staff desk for independent event ve
 | `/quote#<private-token>` | Guest’s current offer, date-hold status, payment reporting and confirmation |
 | `/` | Redirects to the venue configured in `DEFAULT_VENUE_SLUG` |
 
+## Production on Neon
+
+See [Neon deployment](NEON_DEPLOYMENT.md) for the managed PostgreSQL and Auth setup. The instructions below describe the original local acceptance environment.
+
 ## Run locally
 
 Use Node 22.13+ or 24, npm, and Docker for the normal local Supabase stack. The automated acceptance suite has a separate Docker-free route below. Start in the extracted project directory.

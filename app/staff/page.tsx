@@ -57,7 +57,7 @@ function Admin() {
       <Form action="provision" label="Create venue">
         <Field name="slug" label="Venue URL slug" />
         <Field name="name" label="Venue name" />
-        <Field name="owner" label="Approved owner’s Supabase user ID" />
+        <Field name="owner" label="Approved owner’s authentication user ID" />
       </Form>
     </Panel>
   );
@@ -621,7 +621,7 @@ export default async function Staff({
                     </p>
                   ))}
                   <Form action="team" values={scope} label="Grant team access">
-                    <Field name="user" label="Invited Supabase user ID" />
+                    <Field name="user" label="Invited authentication user ID" />
                     <label>
                       Permission
                       <select name="role">

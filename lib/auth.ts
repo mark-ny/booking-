@@ -1,6 +1,62 @@
 import { cookies } from "next/headers";
 import { Problem } from "./input";
 const cookieName = "venue_staff";
+// Neon managed Better Auth uses its signed session cookie, not Supabase bearer tokens.
+const neonCookie = "venue_neon_staff";
+const neonNames = ["__Secure-neon-auth.session_token", "neon-auth.session_token"];
+async function neon(path: string, body?: object, session?: string) {
+  const url = process.env.NEON_AUTH_BASE_URL;
+  const origin = process.env.APP_ORIGIN;
+  if (!url || !origin) throw new Problem("Staff sign-in is unavailable.", 503);
+  return fetch(url.replace(/\/$/, "") + path, {
+    method: body ? "POST" : "GET",
+    cache: "no-store",
+    redirect: "error",
+    headers: {
+      Origin: origin,
+      "Content-Type": "application/json",
+      ...(session ? { Cookie: session } : {}),
+    },
+    body: body ? JSON.stringify(body) : undefined,
+    signal: AbortSignal.timeout(8000),
+  });
+}
+function validSessionCookie(value: string) {
+  return neonNames.some(name => value.startsWith(name + "=")) &&
+    /^[^;\r\n\s]+$/.test(value) && value.length < 3000;
+}
+async function neonActor() {
+  const session = (await cookies()).get(neonCookie)?.value;
+  if (!session || !validSessionCookie(session)) return null;
+  const res = await neon("/get-session?disableCookieCache=true", undefined, session);
+  if (!res.ok) return null;
+  const data = await res.json();
+  return data?.user?.emailVerified === true &&
+    typeof data.user.id === "string" &&
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(data.user.id)
+      ? data.user.id as string : null;
+}
+async function neonCode(email: string) {
+  const res = await neon("/email-otp/send-verification-otp", { email, type: "sign-in" });
+  if (!res.ok && res.status >= 500) throw new Problem("Email service unavailable.", 503);
+  return "If this is an invited account, check your email for a sign-in code.";
+}
+async function neonSignIn(email: string, otp: string) {
+  const res = await neon("/sign-in/email-otp", { email, otp });
+  if (!res.ok) throw new Problem("Code invalid or expired. Request a new code.", 401);
+  const session = res.headers.getSetCookie().map(value => value.split(";")[0])
+    .find(validSessionCookie);
+  if (!session) throw new Problem("Staff session could not be created.", 503);
+  const verified = await neon("/get-session?disableCookieCache=true", undefined, session);
+  const data = verified.ok ? await verified.json() : null;
+  if (!data?.user?.emailVerified || !data?.user?.id)
+    throw new Problem("Staff session could not be verified.", 401);
+  (await cookies()).set(neonCookie, session, {
+    httpOnly: true, secure: true, sameSite: "strict", path: "/", maxAge: 3600,
+  });
+  return "Signed in.";
+}
+
 async function auth(path: string, body?: object, access?: string) {
   const url = process.env.SUPABASE_AUTH_URL,
     key = process.env.SUPABASE_PUBLISHABLE_KEY;
@@ -19,6 +75,7 @@ async function auth(path: string, body?: object, access?: string) {
   });
 }
 export async function actor() {
+  if (process.env.NEON_AUTH_BASE_URL) return neonActor();
   const t = (await cookies()).get(cookieName)?.value;
   if (!t) return null;
   const res = await auth("/user", undefined, t);
@@ -27,12 +84,14 @@ export async function actor() {
   return typeof u.id === "string" ? (u.id as string) : null;
 }
 export async function requestCode(email: string) {
+  if (process.env.NEON_AUTH_BASE_URL) return neonCode(email);
   const r = await auth("/otp", { email, create_user: false });
   if (!r.ok && r.status >= 500)
     throw new Problem("Email service unavailable.", 503);
   return "If this is an invited account, check your email for a sign-in code.";
 }
 export async function signIn(email: string, code: string) {
+  if (process.env.NEON_AUTH_BASE_URL) return neonSignIn(email, code);
   const r = await auth("/verify", { type: "email", email, token: code });
   if (!r.ok)
     throw new Problem("Code invalid or expired. Request a new code.", 401);
@@ -48,6 +107,12 @@ export async function signIn(email: string, code: string) {
 }
 export async function signOut() {
   const jar = await cookies();
+  if (process.env.NEON_AUTH_BASE_URL) {
+    const session = jar.get(neonCookie)?.value;
+    jar.delete(neonCookie);
+    if (session && validSessionCookie(session)) await neon("/sign-out", {}, session);
+    return "Signed out.";
+  }
   const t = jar.get(cookieName)?.value;
   jar.delete(cookieName);
   if (t) await auth("/logout?scope=local", {}, t);

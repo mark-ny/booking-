@@ -3,9 +3,11 @@ import { createHmac } from "node:crypto";
 import { Problem } from "./input";
 const shared = globalThis as typeof globalThis & { venuePool?: Pool };
 export function pool() {
-  if (!process.env.DATABASE_URL) throw new Error("Database unavailable");
+  const connectionString = process.env.VENUE_DATABASE_URL ||
+    (process.env.NEON_AUTH_BASE_URL ? undefined : process.env.DATABASE_URL);
+  if (!connectionString) throw new Error("Database unavailable");
   return (shared.venuePool ??= new Pool({
-    connectionString: process.env.DATABASE_URL,
+    connectionString,
     max: 6,
     connectionTimeoutMillis: 5000,
     idleTimeoutMillis: 15000,
