@@ -1,0 +1,13 @@
+import Link from "next/link";
+import {redirect} from "next/navigation";
+import {actor} from "../../../lib/auth";
+import {tx} from "../../../lib/db";
+import {Form} from "../../forms";
+import {Field} from "../../fields";
+export const dynamic="force-dynamic";
+export const metadata={title:"Subscription administration",robots:{index:false,follow:false}};
+const plans=[["starter","Starter · KES 1,499/month"],["professional","Professional · KES 3,499/month"],["business","Business · KES 6,999/month"]];
+function Plan(){return <label>Plan<select name="plan">{plans.map(([id,label])=><option value={id} key={id}>{label}</option>)}</select></label>}
+type Row={id:string;name:string;plan:string|null;status:string|null;period_end:string|null};
+export default async function Billing(){const user=await actor();if(!user)redirect("/staff");const data=await tx(user,async c=>{const admin=(await c.query("select is_admin() ok")).rows[0].ok;const rows:Row[]=admin?(await c.query("select billing_admin_list() data")).rows[0].data:[];const owned=(await c.query("select v.name,s.plan,s.status,s.period_end::text period_end from venues v left join subscriptions s on s.venue_id=v.id where member_role(v.id)='owner'")).rows;return{admin,rows,owned}});
+ return <main id="main" className="desk"><Link href="/admin">← Administration</Link><h1>Subscriptions</h1><p>Manual subscription reconciliation. Automatic charges and plan restrictions are not active.</p><div className="metricGrid">{plans.map(([id,label])=><article className="metricCard" key={id}><strong>{label}</strong></article>)}</div><h2>My subscriptions</h2>{data.owned.map((r,i)=><p key={i}>{r.name} · {r.plan||"Not assigned"} · {r.status||"Not configured"} · {r.period_end||"No expiry"}</p>)}{data.admin&&<><h2>Platform billing</h2><p>Record a payment only after verifying the reference and full plan fee in your merchant ledger. Enter the agreed service end date.</p>{data.rows.map(r=><section key={r.id} className="paper"><h3>{r.name}</h3><p>{r.plan||"No plan"} · {r.status||"Not configured"} · {r.period_end||"No expiry"}</p><Form action="billingRecord" values={{venue:r.id}} label="Record verified subscription" reset><Plan/><Field name="reference" label="Verified M-Pesa reference" maxLength={10}/><Field name="end" label="Paid period ends" type="date"/><label>Verify the full plan fee in merchant records before submitting.</label></Form><Form action="billingStatus" values={{venue:r.id}} label="Update non-paid status"><Plan/><label>Status<select name="status"><option>trial</option><option>paused</option><option>expired</option></select></label><Field name="end" label="Period ends" type="date"/></Form></section>)}</>}</main>}

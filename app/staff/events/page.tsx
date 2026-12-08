@@ -1,0 +1,14 @@
+import Link from "next/link";
+import {redirect,notFound} from "next/navigation";
+import {actor} from "../../../lib/auth";
+import {tx,member} from "../../../lib/db";
+import {id} from "../../../lib/input";
+import {stamp} from "../../../lib/format";
+import {Form} from "../../forms";
+import {Field} from "../../fields";
+export const dynamic="force-dynamic";
+export const metadata={title:"Event preparation",robots:{index:false,follow:false}};
+export default async function Events({searchParams}:{searchParams:Promise<{venue?:string}>}){
+const user=await actor();if(!user)redirect("/staff");const v=id.safeParse((await searchParams).venue);if(!v.success)notFound();const vid=v.data;const data=await tx(user,async c=>{await member(c,vid);const bookings=(await c.query("select id,event,start_at,state from bookings where venue_id=$1 and state in ('quoted','confirmed') order by start_at limit 100",[vid])).rows;const tasks=(await c.query("select t.*,t.due_on::text due,coalesce(p.display_name,t.assignee::text) assigned from event_tasks t left join staff_profiles p on p.venue_id=t.venue_id and p.user_id=t.assignee where t.venue_id=$1 order by t.done,t.due_on nulls last,t.created_at desc limit 500",[vid])).rows;const team=(await c.query("select m.user_id,coalesce(p.display_name,m.user_id::text) name from members m left join staff_profiles p using(venue_id,user_id) where m.venue_id=$1",[vid])).rows;return{bookings,tasks,team}}).catch(()=>null);if(!data)notFound();
+return <main className="desk" id="main"><Link href={"/staff?venue="+vid}>← Staff desk</Link><h1>Event preparation</h1><p>Assign equipment, catering, decor, seating and staffing tasks. Tasks do not reserve inventory or change booking status.</p>{data.bookings.map(b=>{const tasks=data.tasks.filter(t=>t.booking_id===b.id);return <section className="paper" key={b.id}><h2>{b.event}</h2><p>{stamp(b.start_at)} · {b.state} · {tasks.filter(t=>t.done).length}/{tasks.length} complete</p><progress value={tasks.filter(t=>t.done).length} max={Math.max(1,tasks.length)}/>{tasks.map(t=><article className="row" key={t.id}><div><strong>{t.title} · {t.category}</strong><p>{t.due||"No due date"} · {t.assigned||"Unassigned"}</p></div><Form action="eventTaskDone" values={{venue:vid,task:t.id,done:t.done?"no":"yes"}} label={t.done?"Reopen":"Complete"}/></article>)}<Form action="eventTask" values={{venue:vid,booking:b.id}} label="Add task" reset><Field name="title" label="Task" maxLength={160}/><label>Category<select name="category">{["Equipment","Catering","Decor","Seating","Staffing","Other"].map(x=><option key={x}>{x}</option>)}</select></label><Field name="due" label="Due date" type="date" required={false}/><label>Assigned staff<select name="assignee"><option value="">Unassigned</option>{data.team.map(t=><option key={t.user_id} value={t.user_id}>{t.name}</option>)}</select></label></Form></section>})}{!data.bookings.length&&<p>No quoted or confirmed bookings to prepare.</p>}</main>
+}
