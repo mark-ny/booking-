@@ -158,7 +158,7 @@ export default async function Staff({
               <a href="#requests">Enquiries &amp; bookings</a>
               {process.env.NEON_AUTH_BASE_URL && <Link href={"/staff/crm?venue="+v.id}>CRM</Link>}
               {process.env.NEON_AUTH_BASE_URL && v.role==="owner" && <Link href={"/admin/pricing?venue="+v.id}>Pricing</Link>}
-              <a href="#operations">Staff tools</a>
+              <a href="#operations">Staff tools</a>{process.env.NEON_AUTH_BASE_URL && <Link href={"/staff/events?venue="+v.id}>Event preparation</Link>}{process.env.NEON_AUTH_BASE_URL && v.role==="owner" && <Link href={"/admin/manage?venue="+v.id}>Team &amp; marketing</Link>}
               {process.env.NEON_AUTH_BASE_URL && <a href="#notifications">Notifications</a>}
               {v.role==="owner" && process.env.NEON_AUTH_BASE_URL && <Link href={"/admin/finance?venue="+v.id}>Finance</Link>}
               <a href={"/v/" + v.slug}>Venue website ↗</a>

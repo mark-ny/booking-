@@ -155,6 +155,7 @@ export default function GuestQuote() {
           </Form>
         </section>
       )}
+      {q.state==="completed"&&<section className="paper printHide"><h2>Review your event</h2><Form action="guestReview" values={{token:key}} label="Submit review" refresh={false} reset><Field name="rating" label="Rating (1–5)" type="number" min={1} max={5}/><Field name="comment" label="Review (no personal details)" maxLength={500}/></Form></section>}
       <button className="quiet printHide" onClick={()=>window.print()}>Print quote / save PDF</button>
       <button className="quiet printHide" onClick={load}>
         Refresh quote status

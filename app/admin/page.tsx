@@ -56,7 +56,7 @@ export default async function AdminPage() {
           <Link href="/staff#calendar">Calendar</Link>
           <Link href="/staff#notifications">Notifications</Link>
           <Link href="/staff#requests">Bookings</Link>
-          <Link href="/staff#operations">Staff tools</Link>
+          <Link href="/staff#operations">Staff tools</Link>{process.env.NEON_AUTH_BASE_URL && <Link href="/admin/billing">Subscriptions</Link>}
         </aside>
         <div className="adminContent">
           <section id="overview">
@@ -74,7 +74,7 @@ export default async function AdminPage() {
               <h3>{v.name}</h3><p>{v.location || "Location not set"}</p>
               <p>{v.spaces} spaces · {v.packages} packages</p>
               {v.slug === "reeds-house" && v.name.includes("Demo") && <p className="demoNotice">Demonstration only. Do not enter real customer information or transfer money.</p>}
-              <div className="adminActions"><Link className="button" href={"/staff?venue="+v.id+"#operations"}>Manage venue</Link><Link href={"/staff?venue="+v.id+"#requests"}>Bookings</Link>{process.env.NEON_AUTH_BASE_URL && <><Link href={"/staff/crm?venue="+v.id}>CRM</Link><Link href={"/admin/pricing?venue="+v.id}>Pricing</Link></>}{process.env.NEON_AUTH_BASE_URL && <Link href={"/admin/finance?venue="+v.id}>Finance</Link>}{v.published && <Link href={"/v/"+v.slug}>View site ↗</Link>}</div>
+              <div className="adminActions"><Link className="button" href={"/staff?venue="+v.id+"#operations"}>Manage venue</Link><Link href={"/staff?venue="+v.id+"#requests"}>Bookings</Link>{process.env.NEON_AUTH_BASE_URL && <><Link href={"/staff/crm?venue="+v.id}>CRM</Link><Link href={"/admin/pricing?venue="+v.id}>Pricing</Link><Link href={"/admin/manage?venue="+v.id}>Team &amp; marketing</Link><Link href={"/staff/events?venue="+v.id}>Event preparation</Link></>}{process.env.NEON_AUTH_BASE_URL && <Link href={"/admin/finance?venue="+v.id}>Finance</Link>}{v.published && <Link href={"/v/"+v.slug}>View site ↗</Link>}</div>
             </article>)}</div>
           </section>
           {process.env.NEON_AUTH_BASE_URL && <section id="security" className="paper">

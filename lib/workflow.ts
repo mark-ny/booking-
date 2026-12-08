@@ -49,12 +49,44 @@ export async function staffAction(
     await c.query("select provision($1,$2,$3)", [x.slug, x.name, x.owner]);
     return "Venue created. Its owner can now configure it.";
   }
+  if(action==="billingRecord"||action==="billingStatus"){
+    const x=z.object({venue:id,plan:z.enum(["starter","professional","business"]),end:z.string().regex(/^\d{4}-\d{2}-\d{2}$/)}).parse(d);
+    const ok=action==="billingRecord"?(await c.query("select billing_record($1,$2,$3,$4) ok",[x.venue,x.plan,ref.parse(d.reference),x.end])).rows[0].ok:(await c.query("select billing_status($1,$2,$3,$4) ok",[x.venue,x.plan,z.enum(["trial","paused","expired"]).parse(d.status),x.end])).rows[0].ok;
+    if(!ok)throw new Problem("Subscription action rejected.",403);return "Subscription record saved.";
+  }
   const v = id.parse(d.venue);
   await member(
     c,
     v,
-    ["settings", "space", "package", "team", "removeMember", "branding", "expense", "priceRule", "priceToggle"].includes(action),
+    ["settings", "space", "package", "team", "removeMember", "branding", "expense", "priceRule", "priceToggle", "staffProfile", "campaign", "campaignToggle", "reviewModerate"].includes(action),
   );
+  if(process.env.NEON_AUTH_BASE_URL){
+    const access=(await c.query("select member_role($1) role,coalesce((select can_manage_payments from staff_profiles where venue_id=$1 and user_id=actor()),true) payments,coalesce((select can_manage_bookings from staff_profiles where venue_id=$1 and user_id=actor()),true) bookings",[v])).rows[0];
+    if(access.role!=="owner" && ((!access.payments&&["verify","reject","refund"].includes(action))||(!access.bookings&&["issue","rotate","confirm","cancel","complete","offline","block","unblock"].includes(action))))throw new Problem("Your assigned responsibilities do not permit this action.",403);
+  }
+  if(action==="staffProfile"){
+    const x=z.object({user:id,name:line(100),department:z.enum(["Operations","Sales","Finance","Events","Management"]),payments:z.enum(["yes","no"]),bookings:z.enum(["yes","no"])}).parse(d);
+    await c.query("insert into staff_profiles(venue_id,user_id,display_name,department,can_manage_payments,can_manage_bookings) values($1,$2,$3,$4,$5,$6) on conflict(venue_id,user_id) do update set display_name=excluded.display_name,department=excluded.department,can_manage_payments=excluded.can_manage_payments,can_manage_bookings=excluded.can_manage_bookings",[v,x.user,x.name,x.department,x.payments==="yes",x.bookings==="yes"]);await audit(c,v,null,"Staff responsibilities updated");return "Staff profile saved.";
+  }
+  if(action==="eventTask"){
+    const x=z.object({booking:id,title:line(160),category:z.enum(["Equipment","Catering","Decor","Seating","Staffing","Other"]),due:z.string().optional(),assignee:z.string().optional()}).parse(d);
+    await booking(c,v,x.booking);
+    await c.query("insert into event_tasks(venue_id,booking_id,title,category,due_on,assignee) values($1,$2,$3,$4,$5,$6)",[v,x.booking,x.title,x.category,x.due?z.string().regex(/^\d{4}-\d{2}-\d{2}$/).parse(x.due):null,x.assignee?id.parse(x.assignee):null]);await audit(c,v,x.booking,"Event task added");return "Task created.";
+  }
+  if(action==="eventTaskDone"){
+    const x=z.object({task:id,done:z.enum(["yes","no"])}).parse(d);
+    const result=await c.query("update event_tasks set done=$3 where venue_id=$1 and id=$2 returning booking_id",[v,x.task,x.done==="yes"]);if(!result.rowCount)throw new Problem("Task unavailable.");await audit(c,v,result.rows[0].booking_id,"Event task updated");return "Task updated.";
+  }
+  if(action==="campaign"){
+    const x=z.object({code:z.string().regex(/^[a-z0-9_-]{3,40}$/),label:line(100)}).parse(d);
+    await c.query("insert into campaigns(venue_id,code,label) values($1,$2,$3)",[v,x.code,x.label]);await audit(c,v,null,"Campaign created");return "Campaign saved.";
+  }
+  if(action==="campaignToggle"){
+    await c.query("update campaigns set active=$3 where venue_id=$1 and id=$2",[v,id.parse(d.campaign),z.enum(["yes","no"]).parse(d.active)==="yes"]);return "Campaign updated.";
+  }
+  if(action==="reviewModerate"){
+    await c.query("update reviews set status=$3 where venue_id=$1 and booking_id=$2",[v,id.parse(d.booking),z.enum(["approved","hidden"]).parse(d.status)]);await audit(c,v,null,"Review moderation updated");return "Review updated.";
+  }
   if (action === "priceRule") {
     const x=z.object({label:line(100),kind:z.enum(["weekend","season","promo"]),percent:z.coerce.number().int().min(-50).max(100).refine(n=>n!==0),starts:z.string().optional(),ends:z.string().optional(),code:z.string().optional()}).parse(d);
     const code=x.kind==="promo"?z.string().regex(/^[A-Z0-9_-]{3,24}$/).parse((x.code||"").trim().toUpperCase()):null;

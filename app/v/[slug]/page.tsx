@@ -1,18 +1,23 @@
 import Image from "next/image";
 import { notFound } from "next/navigation";
+import { pool } from "../../../lib/db";
 import { storefront } from "../../../lib/read";
 import { kes } from "../../../lib/format";
 import { Form } from "../../forms";
 import BookingAssistant from "../../booking-assistant";
 import { EnquiryFields } from "../../fields";
 export const dynamic = "force-dynamic";
+export async function generateMetadata({params}:{params:Promise<{slug:string}>}){const v=await storefront((await params).slug);return v?{title:v.name+" | Event venue",description:v.description.slice(0,155),robots:{index:!v.name.toLowerCase().includes("demo"),follow:true}}:{title:"Venue unavailable"};}
 export default async function VenuePage({
-  params,
+  params,searchParams,
 }: {
   params: Promise<{ slug: string }>;
+  searchParams:Promise<{ref?:string}>;
 }) {
   const v = await storefront((await params).slug);
   if (!v) notFound();
+  const ref=(await searchParams).ref||"";const campaign=/^[a-z0-9_-]{3,40}$/.test(ref)?ref:"";
+  const reviews:{rating:number;comment:string}[]=process.env.NEON_AUTH_BASE_URL?(await pool().query("select venue.public_reviews($1) data",[v.slug])).rows[0].data:[];
   const initials = v.name
     .split(/\s+/)
     .slice(0, 2)
@@ -112,6 +117,7 @@ export default async function VenuePage({
             ))}
           </section>
         )}
+        {!!reviews.length && <section className="assistantPanel"><h2>Guest reviews</h2>{reviews.map((r,i)=><article className="paper" key={i}><strong>{r.rating}/5</strong><p>{r.comment}</p></article>)}</section>}
         <BookingAssistant slug={v.slug}/>
         <section className="inquire" id="enquiry">
           <div>
@@ -127,7 +133,7 @@ export default async function VenuePage({
           </div>
           <Form
             action="enquire"
-            values={{ slug: v.slug }}
+            values={{ slug: v.slug, campaign }}
             label="Send enquiry ↗"
             refresh={false}
             reset

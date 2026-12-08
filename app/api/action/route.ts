@@ -76,12 +76,17 @@ export async function POST(req: Request) {
       await limit("assistant/"+ip,30,600);await limit("assistant/global",100,3600);
       return reply(await bookingAnswer(venue,topic));
     }
+    if(a==="guestReview"){
+      const hash=digest(token.parse(d.token));await limit("review/"+hash,5,3600);await limit("review/global",30,3600);
+      const ok=(await pool().query("select venue.guest_review($1,$2,$3) ok",[hash,z.coerce.number().int().min(1).max(5).parse(d.rating),z.string().trim().min(1).max(500).parse(d.comment)])).rows[0].ok;
+      if(!ok)throw new Problem("Review unavailable or already submitted.",409);return reply({message:"Review submitted for moderation."});
+    }
     if (a === "enquire") {
       const s = slug.parse(d.slug);
       const x = enquiry.parse(d);
       await limit("enquiry/" + s + "/" + x.contact.toLowerCase(), 5, 3600);
       await pool().query(
-        "select venue.web_enquiry($1,$2,$3,$4,$5,$6,$7,$8,$9)",
+        process.env.NEON_AUTH_BASE_URL?"select venue.web_campaign_enquiry($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)":"select venue.web_enquiry($1,$2,$3,$4,$5,$6,$7,$8,$9)",
         [
           s,
           x.space,
@@ -92,6 +97,7 @@ export async function POST(req: Request) {
           x.start,
           x.end,
           x.notes,
+          ...(process.env.NEON_AUTH_BASE_URL?[z.string().regex(/^[a-z0-9_-]{3,40}$/).safeParse(d.campaign).data||""]:[]),
         ],
       );
       return reply({
