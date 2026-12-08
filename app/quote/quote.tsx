@@ -108,6 +108,21 @@ export default function GuestQuote() {
           <p>{q.instructions}</p>
         </section>
       )}
+      {q.payheroEnabled && q.net < q.total && (q.state === "quote held" || q.state === "confirmed") && (
+        <section className="paper">
+          <h2>Pay with M-Pesa</h2>
+          <p>Pay the outstanding deposit or balance using PayHero. A successful prompt is not a confirmed booking.</p>
+          {q.payhero && ["starting","queued","unknown"].includes(q.payhero.state) ? (
+            <Form action="payheroCheck" label="Check payment status" values={{token:key,attempt:q.payhero.id}} onDone={load} refresh={false}>
+              <p>Payment pending or uncertain. Do not pay twice.</p>
+            </Form>
+          ) : !q.reported && (
+            <Form action="payheroStart" label="Send M-Pesa prompt" values={{token:key}} onDone={load} refresh={false} reset>
+              <Field name="phone" label="M-Pesa phone number" type="tel" autoComplete="tel" maxLength={30}/>
+            </Form>
+          )}
+        </section>
+      )}
       {q.reported && (
         <p className="status">Payment reported · awaiting staff verification</p>
       )}

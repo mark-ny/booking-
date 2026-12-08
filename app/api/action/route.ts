@@ -2,6 +2,7 @@ import { z, ZodError } from "zod";
 import { NextResponse } from "next/server";
 import { actor, requestCode, signIn, signOut, requestVerification, verifyEmail, passwordSignIn, requestPasswordCode, resetPassword, changePassword } from "../../../lib/auth";
 import { pool, tx, digest, limit } from "../../../lib/db";
+import { paymentEnabled, latestPayment, startPayment, checkPayment } from "../../../lib/payhero";
 import { staffAction } from "../../../lib/workflow";
 import { enquiry, token, slug, ref, money, Problem } from "../../../lib/input";
 export const dynamic = "force-dynamic";
@@ -92,6 +93,12 @@ export async function POST(req: Request) {
           "Enquiry received. The venue team will contact you with a quote. Your date is still open.",
       });
     }
+    if (a === "payheroStart" || a === "payheroCheck") {
+      const hash = digest(token.parse(d.token));
+      return reply({message: a === "payheroStart"
+        ? await startPayment(hash,z.string().max(30).parse(d.phone))
+        : await checkPayment(hash,z.uuid().parse(d.attempt))});
+    }
     if (a === "view" || a === "report") {
       const hash = digest(token.parse(d.token));
       if (a === "view") {
@@ -102,7 +109,7 @@ export async function POST(req: Request) {
             "This link is unavailable. Ask the venue for the current quote.",
             404,
           );
-        return reply({ quote: q });
+        return reply({ quote: {...q,payhero:paymentEnabled() ? await latestPayment(hash) : null,payheroEnabled:paymentEnabled() && q.state!=="expired" && q.state!=="completed" && !String(q.venue).toLowerCase().includes("demo")} });
       }
       await limit("report/" + hash, 12, 3600);
       const result = (

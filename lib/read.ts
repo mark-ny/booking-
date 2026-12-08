@@ -32,6 +32,8 @@ export type Offer = {
   net: number;
   state: string;
   reported: boolean;
+  payheroEnabled?: boolean;
+  payhero?: {id:string;state:string}|null;
   instructions: string | null;
 };
 export async function storefront(slug: string): Promise<Store | null> {
