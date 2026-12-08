@@ -36,21 +36,33 @@ async function neonActor() {
     /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(data.user.id)
       ? data.user.id as string : null;
 }
-async function neonCode(email: string) {
+async function neonCode(email: string, type: "sign-in" | "email-verification" = "sign-in") {
   let res: Response;
   try {
-    res = await neon("/email-otp/send-verification-otp", { email: email.trim().toLowerCase(), type: "sign-in" });
+    res = await neon("/email-otp/send-verification-otp", { email: email.trim().toLowerCase(), type });
   } catch {
     console.warn("Neon OTP request could not reach authentication service");
     throw new Problem("Could not reach the email sign-in service. Please retry.", 503);
   }
   // Log status only: never log addresses, codes, or authentication payloads.
-  console.info("Neon OTP request status", res.status);
+  console.info("Neon OTP request status", type, res.status);
   if (res.status === 429)
     throw new Problem("Too many code requests. Try again later.", 429);
   if (!res.ok)
     throw new Problem("The email sign-in service could not accept the request. Please retry or contact support.", 503);
   return "Code request accepted. If this is an invited account, check your inbox and spam folder.";
+}
+export async function requestVerification(email: string) {
+  if (!process.env.NEON_AUTH_BASE_URL) throw new Problem("Use the regular sign-in code.", 400);
+  await neonCode(email, "email-verification");
+  return "Verification request accepted. If the account is invited, check your inbox and spam folder.";
+}
+export async function verifyEmail(email: string, otp: string) {
+  if (!process.env.NEON_AUTH_BASE_URL) throw new Problem("Use the regular sign-in code.", 400);
+  const res = await neon("/email-otp/verify-email", { email: email.trim().toLowerCase(), otp });
+  if (!res.ok) throw new Problem("Verification code invalid or expired.", 401);
+  // Verification alone does not grant a local staff session.
+  return "Email verified. Request a fresh sign-in code above to enter the staff desk.";
 }
 async function neonSignIn(email: string, otp: string) {
   const res = await neon("/sign-in/email-otp", { email: email.trim().toLowerCase(), otp });

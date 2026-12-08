@@ -1,6 +1,6 @@
 import { z, ZodError } from "zod";
 import { NextResponse } from "next/server";
-import { actor, requestCode, signIn, signOut } from "../../../lib/auth";
+import { actor, requestCode, signIn, signOut, requestVerification, verifyEmail } from "../../../lib/auth";
 import { pool, tx, digest, limit } from "../../../lib/db";
 import { staffAction } from "../../../lib/workflow";
 import { enquiry, token, slug, ref, money, Problem } from "../../../lib/input";
@@ -49,7 +49,7 @@ export async function POST(req: Request) {
     const a = z.string().max(32).parse(d.action);
     const trusted = process.env.TRUSTED_IP_HEADER;
     const ip = trusted ? req.headers.get(trusted) || "shared" : "shared";
-    if (["enquire", "view", "report", "requestCode", "signIn"].includes(a))
+    if (["enquire", "view", "report", "requestCode", "signIn", "requestVerification", "verifyEmail"].includes(a))
       await limit(
         "public/" + a + "/" + ip,
         a === "view" ? 180 : a === "enquire" ? 15 : 30,
@@ -106,6 +106,11 @@ export async function POST(req: Request) {
       if (result !== "reported")
         throw new Problem("This quote cannot accept a payment report.", 410);
       return reply({ message: "Payment reported for staff verification." });
+    }
+    if (a === "requestVerification" || a === "verifyEmail") {
+      const email = z.email().max(240).parse(d.email).toLowerCase();
+      await limit("auth/" + a + "/" + email, a === "requestVerification" ? 4 : 8, 600);
+      return reply({ message: a === "requestVerification" ? await requestVerification(email) : await verifyEmail(email, z.string().regex(/^\\d{6,10}$/).parse(d.code)) });
     }
     if (a === "requestCode" || a === "signIn") {
       const email = z.email().max(240).parse(d.email);

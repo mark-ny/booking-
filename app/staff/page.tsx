@@ -49,6 +49,17 @@ function SignIn() {
           maxLength={10}
         />
       </Form>
+      {process.env.NEON_AUTH_BASE_URL && <details>
+        <summary>First login or email not verified?</summary>
+        <p>Use this separate verification flow if you were invited but have not verified your email. After verification, request a new sign-in code above.</p>
+        <Form action="requestVerification" label="Send email verification code" refresh={false}>
+          <Field name="email" label="Invited email" type="email" />
+        </Form>
+        <Form action="verifyEmail" label="Verify email" refresh={false}>
+          <Field name="email" label="Email address" type="email" />
+          <Field name="code" label="Verification code" autoComplete="one-time-code" maxLength={10} />
+        </Form>
+      </details>}
     </main>
   );
 }
