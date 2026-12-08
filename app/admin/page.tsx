@@ -50,7 +50,7 @@ export default async function AdminPage() {
         <aside className="adminSidebar" aria-label="Administration navigation">
           <p className="kicker"><i /> Management</p>
           <a href="#overview">Overview</a>
-          <a href="#venues">My venues</a>
+          <a href="#venues">My venues</a><Link href="/admin/finance">Finance</Link><Link href="/admin/pricing">Pricing</Link><Link href="/admin/manage">Team &amp; marketing</Link><Link href="/staff/crm">CRM</Link><Link href="/staff/events">Event preparation</Link>
           {process.env.NEON_AUTH_BASE_URL && <a href="#security">Settings · Security</a>}
           {overview.platform && <a href="#setup">Platform setup</a>}
           <Link href="/staff#calendar">Calendar</Link>
@@ -87,6 +87,7 @@ export default async function AdminPage() {
             </Form>
             <p>If you have never set a password, use the reset code option on the staff sign-in page.</p>
           </section>}
+          {overview.platform && <section id="onboarding" className="paper"><h2>Onboard a real venue</h2><p>Create a private venue for a verified registered owner. The 14-day Starter trial includes one space. Do not use fictional payment details.</p><Form action="onboardVenue" label="Create private venue" reset><Field name="slug" label="Venue URL slug"/><Field name="name" label="Official venue name"/><Field name="email" type="email" label="Verified owner email"/><Field name="location" label="Venue location"/><Field name="description" label="Venue description"/><Field name="contact" label="Public contact"/><Field name="space" label="First event space"/><Field name="capacity" label="Guest capacity" type="number" min={1}/><Field name="packageName" label="Initial package name"/><Field name="price" label="Package price (KES)" type="number" min=".01" step=".01"/></Form></section>}
           {overview.platform && <section id="setup" className="paper"><h2>Platform setup</h2><p>Create a private venue for an approved owner. The owner must add verified venue and payment information before publishing.</p><Form action="provision" label="Create venue" reset><Field name="slug" label="Venue URL slug" /><Field name="name" label="Venue name" /><Field name="owner" label="Approved owner’s authentication user ID" /></Form></section>}
         </div>
       </main>

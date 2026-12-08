@@ -42,6 +42,12 @@ export async function staffAction(
   action: string,
   d: Data,
 ) {
+  if(action==="onboardVenue"){
+    const x=z.object({slug,name:line(),email:z.email().max(240),location:line(),description:line(1000),contact:line(),space:line(),capacity:z.coerce.number().int().min(1).max(100000),packageName:line(),price:money}).parse(d);
+    if(!(await c.query("select is_admin() ok")).rows[0].ok)throw new Problem("Platform administrator access required.",403);
+    await c.query("select onboard_venue($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)",[x.slug,x.name,x.email,x.location,x.description,x.contact,x.space,x.capacity,x.packageName,x.price]);
+    return "Private venue and 14-day Starter trial created. Owner must add approved photos and payment details before publishing.";
+  }
   if (action === "provision") {
     const x = z.object({ slug, name: line(), owner: id }).parse(d);
     if (!(await c.query("select is_admin() ok")).rows[0].ok)
@@ -61,6 +67,8 @@ export async function staffAction(
     ["settings", "space", "package", "team", "removeMember", "branding", "expense", "priceRule", "priceToggle", "staffProfile", "campaign", "campaignToggle", "reviewModerate"].includes(action),
   );
   if(process.env.NEON_AUTH_BASE_URL){
+    const caps=(await c.query("select plan_limits($1) data",[v])).rows[0].data;
+    if(caps && !caps.advanced && ["priceRule","campaign"].includes(action))throw new Problem("This feature requires an active Professional or Business plan.",403);
     const access=(await c.query("select member_role($1) role,coalesce((select can_manage_payments from staff_profiles where venue_id=$1 and user_id=actor()),true) payments,coalesce((select can_manage_bookings from staff_profiles where venue_id=$1 and user_id=actor()),true) bookings",[v])).rows[0];
     if(access.role!=="owner" && ((!access.payments&&["verify","reject","refund"].includes(action))||(!access.bookings&&["issue","rotate","confirm","cancel","complete","offline","block","unblock"].includes(action))))throw new Problem("Your assigned responsibilities do not permit this action.",403);
   }

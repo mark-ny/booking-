@@ -1,0 +1,3 @@
+"use client";
+import Link from "next/link";
+export default function ErrorPage({reset}:{error:Error&{digest?:string};reset:()=>void}){return <main className="narrow" id="main"><h1>We couldn't load this workspace</h1><p>The workspace is temporarily unavailable. Your saved data has not been changed.</p><button onClick={reset}>Try again</button> <Link href="/admin">Administration</Link> <Link href="/staff">Staff desk</Link></main>}

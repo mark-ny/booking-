@@ -79,9 +79,9 @@ export async function workspace(user: string, venue?: string, bid?: string) {
         [v],
       ],
     ] as const;
-    const [spaces, packages, bookings, calendar, team] = await Promise.all(
-      queries.map(([sql, args]) => c.query(sql, [...args]).then((r) => r.rows)),
-    );
+    const rows = [];
+    for (const [sql,args] of queries) rows.push((await c.query(sql,[...args])).rows);
+    const [spaces,packages,bookings,calendar,team]=rows;
     const notifications = process.env.NEON_AUTH_BASE_URL ? (await c.query("select n.id,n.kind,n.status,n.created_at,b.id booking_id,b.guest,b.event,b.start_at from notification_outbox n join bookings b on b.id=n.booking_id where n.venue_id=$1 and n.status='queued' order by n.created_at desc limit 100",[v])).rows : [];
     const selected = bookings.find((x) => x.id === bid);
     const detail = selected

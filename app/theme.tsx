@@ -1,0 +1,3 @@
+"use client";
+import {useEffect,useState} from "react";
+export default function Theme(){const [dark,setDark]=useState(false);useEffect(()=>{const t=setTimeout(()=>setDark(document.documentElement.dataset.theme==="dark"),0);return()=>clearTimeout(t)},[]);return <button className="themeToggle printHide" type="button" aria-label="Toggle dark mode" aria-pressed={dark} onClick={()=>{const next=!dark;document.documentElement.dataset.theme=next?"dark":"light";try{localStorage.setItem("venue-theme",next?"dark":"light")}catch{}setDark(next)}}>{dark?"Light mode":"Dark mode"}</button>}

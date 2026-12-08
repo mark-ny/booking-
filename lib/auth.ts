@@ -52,6 +52,13 @@ async function neonCode(email: string, type: "sign-in" | "email-verification" = 
     throw new Problem("The email sign-in service could not accept the request. Please retry or contact support.", 503);
   return "Code request accepted. If this is an invited account, check your inbox and spam folder.";
 }
+export async function customerRegister(name:string,email:string,password:string){
+  const res=await neon("/sign-up/email",{name,email:email.trim().toLowerCase(),password});
+  if(res.status===429)throw new Problem("Too many registration requests. Try again later.",429);
+  if(res.status>=500)throw new Problem("Registration service unavailable.",503);
+  // Do not expose whether an email already exists. No staff membership is created.
+  return "If registration is available for your email, request a verification code below. You must verify your email before signing in.";
+}
 export async function requestVerification(email: string) {
   if (!process.env.NEON_AUTH_BASE_URL) throw new Problem("Use the regular sign-in code.", 400);
   await neonCode(email, "email-verification");

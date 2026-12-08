@@ -1,6 +1,6 @@
 import { z, ZodError } from "zod";
 import { NextResponse } from "next/server";
-import { actor, requestCode, signIn, signOut, requestVerification, verifyEmail, passwordSignIn, requestPasswordCode, resetPassword, changePassword } from "../../../lib/auth";
+import { actor, requestCode, signIn, signOut, requestVerification, verifyEmail, customerRegister, passwordSignIn, requestPasswordCode, resetPassword, changePassword } from "../../../lib/auth";
 import { pool, tx, digest, limit } from "../../../lib/db";
 import { paymentEnabled, latestPayment, startPayment, checkPayment } from "../../../lib/payhero";
 import { bookingAnswer } from "../../../lib/assistant";
@@ -58,6 +58,13 @@ export async function POST(req: Request) {
         a === "view" ? 180 : a === "enquire" ? 15 : 30,
         600,
       );
+    if(a==="customerRegister"){
+      if(!process.env.NEON_AUTH_BASE_URL)throw new Problem("Registration unavailable.",503);
+      const email=z.email().max(240).parse(d.email).toLowerCase(),name=z.string().trim().min(1).max(100).parse(d.name),pass=password.parse(d.password);
+      if(pass!==d.confirmPassword)throw new Problem("Passwords do not match.");
+      await limit("registration/global",20,3600);await limit("registration/email/"+email,3,3600);
+      return reply({message:await customerRegister(name,email,pass)});
+    }
     if (["passwordSignIn", "requestPasswordCode", "resetPassword"].includes(a)) {
       if (!process.env.NEON_AUTH_BASE_URL) throw new Problem("Password sign-in is unavailable.", 503);
       const email = z.email().max(240).parse(d.email).toLowerCase();
